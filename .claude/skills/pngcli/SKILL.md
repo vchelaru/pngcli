@@ -1,6 +1,6 @@
 ---
 name: pngcli
-description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation."
+description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies."
 ---
 
 # pngcli
@@ -19,7 +19,9 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 - **Draw a part once and let `follow` put it on the rest of the animation.** Then open `preview --frames hat.frames` and look at every frame, those marked CHECK first; it compares pixels, and a back view can match a front view. Fix a frame by changing its line. Don't force the drawing onto a frame that was not placed: draw that direction as its own layer.
 - **For a one-time change to a PNG, use a plain grid:** save `pixels --box` to a file, edit the rows, and `draw` it.
 - **Look at a sprite where it will be used**, such as a hat on the head: `preview` with `+` between the images, back to front.
-- **For a sheet that keeps changing, `cut` it once and edit the sprites**, then `draw` the `.sheet`. Give `cut` the animation file that uses the sheet. When there is none, `boxes` suggests a list; confirm it by looking, because sprites that touch come out as one. Check `outsidePixels`: art in no box is missing from the new sheet.
+- **For a sheet that keeps changing, `cut` it once and edit the sprites**, then `draw` the `.sheet`. Give `cut` the animation file that uses the sheet. When there is none, `boxes` suggests a list; open its `--out` picture before you `cut`. Take out the lines that are no sprites, give a name to a `note:` line that is one, and use `--grid` where sprites touch. Check `outsidePixels`: art in no box is missing from the new sheet.
+- **When `cut` or `sprite` made a background color transparent, look at the `enclosed` areas.** A hole in the drawing is fine; `fill` an area that belongs to it.
+- **After drawing in an existing style, run `palette --only`** with a sprite of that style, to find colors that crept in.
 - **To put a sprite into a sheet that is only a PNG**, `place` it with `--at` set to the box's x,y; it takes several at once. `diff --ignore` with the same boxes then shows that nothing else changed.
 - **Check every edit** with `diff --out` against the original, and look at the picture. For a sprite, diff the layers that should not have changed. The bounds show at once when an edit went outside the sprite.
 - **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite`, and in a grid printed from one, they stay.

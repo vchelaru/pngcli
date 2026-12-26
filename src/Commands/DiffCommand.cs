@@ -4,11 +4,12 @@ static class DiffCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("diff", argv, 2, "out", repeatable: "ignore");
+        var args = new Arguments("diff", argv, 2, "out empty", repeatable: "ignore");
         var files = new ReadFiles();
         var (first, second) = (Picture.Read(args.Positional[0], files: files), Picture.Read(args.Positional[1], files: files));
         if (args.Get("out") is { } path) Image.CheckOutput(path, first.File, second.File);
-        var (a, b) = (first.Image.Part(first.Box), second.Image.Part(second.Box));
+        var empty = args.Get("empty") is { } colors ? Empty.Parse(colors) : [];
+        var (a, b) = (Empty.Clear(first.Image.Part(first.Box), empty), Empty.Clear(second.Image.Part(second.Box), empty));
         if (a.Width != b.Width || a.Height != b.Height) throw new CliError($"sizes differ: {a.Width}x{a.Height} and {b.Width}x{b.Height}; to compare a part, put its box after the file, as in {second.File}:x,y,w,h");
 
         var ignored = new bool[a.Width * a.Height];

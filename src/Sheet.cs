@@ -42,6 +42,14 @@ class Sheet
                 if (PixelFont.IsInk(text, x, y)) Fill(left + x * scale, top + y * scale, scale, scale, White);
     }
 
+    /// <summary>A line around a rectangle, just outside it, as far as it is on the sheet.</summary>
+    public void Frame(int left, int top, int width, int height, int thickness, ReadOnlySpan<byte> color)
+    {
+        for (var y = Math.Max(0, top - thickness); y < Math.Min(Image.Height, top + height + thickness); y++)
+            for (var x = Math.Max(0, left - thickness); x < Math.Min(Image.Width, left + width + thickness); x++)
+                if (x < left || y < top || x >= left + width || y >= top + height) color.CopyTo(Image.At(x, y));
+    }
+
     /// <summary>Draws a pixel as a square over what is there.</summary>
     public void Blend(int left, int top, int size, ReadOnlySpan<byte> pixel)
     {

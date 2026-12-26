@@ -140,5 +140,5 @@ static class Grid
         return image;
     }
 
-    static uint Color(ReadOnlySpan<byte> pixel) => (uint)(pixel[0] << 24 | pixel[1] << 16 | pixel[2] << 8 | pixel[3]);
+    public static uint Color(ReadOnlySpan<byte> pixel) => (uint)(pixel[0] << 24 | pixel[1] << 16 | pixel[2] << 8 | pixel[3]);
 }

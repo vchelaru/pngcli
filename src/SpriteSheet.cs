@@ -8,6 +8,9 @@ class SpriteSheet
     readonly int width, height;
     readonly List<(int Line, string File, Image Image, Box Box)> entries = [];
 
+    /// <summary>Each file that is on it, once.</summary>
+    public IEnumerable<(string File, Image Image)> Images => entries.Select(e => (e.File, e.Image)).DistinctBy(e => e.File);
+
     public static bool IsSheet(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
     public static SpriteSheet Load(string path) => File.Exists(path) ? new(path) : throw new CliError($"file not found: {path}");

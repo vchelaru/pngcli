@@ -4,25 +4,11 @@ namespace PngCli;
 static class Islands
 {
     /// <summary>The boxes around visible pixels that touch, or have no more than a gap of transparent pixels between their boxes, row by row. No two overlap.</summary>
-    public static List<Box> Find(Image image, Box area, int gap)
-    {
-        var seen = new bool[area.Width * area.Height];
-        var boxes = new List<Box>();
-        var open = new Stack<(int X, int Y)>();
-        for (var y = area.Top; y < area.Bottom; y++)
-            for (var x = area.Left; x < area.Right; x++)
-            {
-                if (!Take(x, y)) continue;
-                var (left, top, right, bottom) = (x, y, x + 1, y + 1);
-                while (open.TryPop(out var at))
-                {
-                    (left, top, right, bottom) = (Math.Min(left, at.X), Math.Min(top, at.Y), Math.Max(right, at.X + 1), Math.Max(bottom, at.Y + 1));
-                    for (var ny = Math.Max(area.Top, at.Y - 1); ny < Math.Min(area.Bottom, at.Y + 2); ny++)
-                        for (var nx = Math.Max(area.Left, at.X - 1); nx < Math.Min(area.Right, at.X + 2); nx++) Take(nx, ny);
-                }
-                boxes.Add(new(left, top, right - left, bottom - top));
-            }
+    public static List<Box> Find(Image image, Box area, int gap) => InRows(Join([.. Region.Find(image, area, c => (c & 0xFF) != 0).Select(r => r.Box)], gap));
 
+    /// <summary>Makes one box of those that overlap, or have no more than a gap between them, until no two do.</summary>
+    public static List<Box> Join(List<Box> boxes, int gap)
+    {
         // Boxes side by side can be packed sprites, so without a gap only an overlap joins them.
         var reach = gap == 0 ? 0 : gap + 1;
         // A joined box can reach another one, so it is compared with all of them again.
@@ -39,8 +25,13 @@ static class Islands
             }
             joined.Add(box);
         }
-        boxes = joined;
+        return joined;
+    }
 
+    /// <summary>From left to right in rows, the highest row first.</summary>
+    public static List<Box> InRows(IEnumerable<Box> found)
+    {
+        var boxes = found.ToList();
         var ordered = new List<Box>();
         while (boxes.Count > 0)
         {
@@ -51,14 +42,5 @@ static class Islands
             boxes = [.. boxes.Except(row)];
         }
         return ordered;
-
-        bool Take(int x, int y)
-        {
-            ref var known = ref seen[(y - area.Top) * area.Width + x - area.Left];
-            if (known || image.At(x, y)[3] == 0) return false;
-            known = true;
-            open.Push((x, y));
-            return true;
-        }
     }
 }

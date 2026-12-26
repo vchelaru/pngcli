@@ -20,6 +20,8 @@ static class Cli
         ["resize"] = ResizeCommand.Run,
         ["boxes"] = BoxesCommand.Run,
         ["cut"] = CutCommand.Run,
+        ["palette"] = PaletteCommand.Run,
+        ["recolors"] = RecolorsCommand.Run,
         ["follow"] = FollowCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,

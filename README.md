@@ -46,6 +46,15 @@ player/head.sprite at 0,0
 player/hat.sprite at 32,0
 ```
 
+`boxes` finds the sprites on a sheet, also on one laid out for people, with a solid background, cells, labels and palettes. Its picture shows what it took for a sprite and what it left out:
+
+```
+pngcli boxes Sheet.png --out found.png > boxes.txt
+pngcli cut Sheet.png boxes.txt art/Sheet.sheet
+pngcli recolors art/Sheet.sheet
+pngcli palette new.sprite --only art/hero.sprite
+```
+
 A `.frames` file puts a part that was drawn once, such as the hat, on every frame of an animation. `follow` writes it, with the place in each frame found from how the art moves, and changing a place is one line:
 
 ```
@@ -72,6 +81,8 @@ Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude:
 
 - A sprite or a grid holds up to 93 colors. Art with more is refused; keep it as a PNG.
 - Animation files are read only with Pixel coordinates, not UV.
+- `boxes` guesses. Sprites that touch come out as one unless `--grid` gives the size of a cell, letters drawn with an outline or in several colors can come out as sprites, and so can single blocks of color.
+- `recolors` doesn't find flipped copies, or a copy that has two of the colors made one.
 - `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it marks CHECK.
 - PNGs with 16 bits per channel are refused.
 - Written PNGs are always 32-bit RGBA, and keep no metadata.
