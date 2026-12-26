@@ -27,25 +27,12 @@ public class MeasureTests
     }
 
     [Fact]
-    public void CountsBoxColorsOutlineAndWhatIsInside()
+    public void CountsBoxAndColors()
     {
         var row = Row(Cli.Run("measure", Draw(Figure)));
-        // 3 of the 18 pixels on the outer edge are the foot. Inside are a line of 2 pixels and the one between body and foot.
-        Has(row, "at", "3,5", "width", "7", "height", "7", "pixels", "41", "colors", "3", "no-outline", "17%", "dark-inside", "3", "single", "1", "outline", "000000 83%", "shares", "000000 49%, C02020 49%, F0F0F0 2%");
+        Has(row, "at", "3,5", "width", "7", "height", "7", "pixels", "41", "colors", "3", "single", "1", "shares", "000000 49%, C02020 49%, F0F0F0 2%");
         // 0, 2, 6, 4, 2, 0 and 0 in 7 rows.
         Has(row, "changes", "2");
-    }
-
-    [Fact]
-    public void ABodyThatBordersOnAHighlightIsNoOutline() =>
-        // Behind 4 of the 10 red edge pixels that have something behind them is white.
-        Has(Row(Cli.Run("measure", Draw("RRRRRR\nRRWWRR\nRRRRRR"))), "no-outline", "100%", "outline", "none");
-
-    [Fact]
-    public void AHoleIsNoOuterEdge()
-    {
-        // The hole's sides are not on the edge, so all of the edge is the black outline.
-        Has(Row(Cli.Run("measure", Draw("KKKKK\nKRRRK\nKR.RK\nKRRRK\nKKKKK"))), "no-outline", "0%", "outline", "000000 100%", "dark-inside", "0");
     }
 
     [Fact]
@@ -57,16 +44,13 @@ public class MeasureTests
         Has(Row(Cli.Run("measure", Draw("RRRRRRR\nRWRRKRR\nRRWRRRR\nRRRRRRR"))), "single", "1");
 
     [Fact]
-    public void DarkIsAsDarkAsTheOutlineOrAsGiven()
+    public void DarkPixelsAreCountedUpToAGivenBrightness()
     {
-        // The outline is a brown that is brighter than any fixed limit for black.
-        var path = Draw(".KKKK.\nKRRRRK\nKRKRRK\nKRRBRK\n.KKKK.", "colors:\nK 603820\nR F0A060\nB 7070FF\n");
-        var printed = Cli.Run("measure", path);
-        Assert.StartsWith("dark is a brightness up to 28, like the most common outline 603820;", printed);
-        Has(Row(printed), "dark-inside", "1");
-        Has(Row(Cli.Run("measure", path, "--dark", "60")), "dark-inside", "2");
-        Has(Row(Cli.Run("measure", path, "--dark", "10")), "dark-inside", "0");
-        Assert.StartsWith("dark is a brightness up to 33, like the darkest color C02020;", Cli.Run("measure", Draw("RRRR\nRRRR")));
+        var path = Draw(Figure);
+        Assert.DoesNotContain("dark", Cli.Run("measure", path));
+        Assert.StartsWith("dark is a brightness up to 10\n", Cli.Run("measure", path, "--dark", "10"));
+        Has(Row(Cli.Run("measure", path, "--dark", "10")), "dark", "20", "straight-left", "4");
+        Has(Row(Cli.Run("measure", path, "--dark", "50")), "dark", "40");
     }
 
     [Fact]
@@ -74,52 +58,10 @@ public class MeasureTests
     {
         var (small, big) = (Draw("KKKK\nKRRK\nKKKK"), Draw("KKKKK\nKRRRK\nKRRRK\nKKKKK"));
         var printed = Cli.Run("measure", Draw("RRRRRR\nRWWWWR\nRRRRRR"), Draw("KKKKK\nKRRRK\nKKKKK"), "--against", small, "--against", big);
-        Has(Row(printed), "sprite", "2 references", "width", "4-5", "height", "3-4", "no-outline", "0%", "outline", "000000 100%", "shares", "000000 70-83%, C02020 17-30%");
-        Has(Row(printed, 1), "width", "*6", "height", "3", "no-outline", "0%", "outline", "*C02020 100% (0%), *000000 0% (100%)", "shares", "*C02020 78% (17-30%), *F0F0F0 22% (0%), *000000 0% (70-83%)");
+        Has(Row(printed), "sprite", "2 references", "width", "4-5", "height", "3-4", "shares", "000000 70-83%, C02020 17-30%");
+        Has(Row(printed, 1), "width", "*6", "height", "3", "shares", "*C02020 78% (17-30%), *F0F0F0 22% (0%), *000000 0% (70-83%)");
         Assert.DoesNotContain("*", string.Concat(Row(printed, 2).Values));
-        Assert.Contains("\n* is outside the range of the references\n", printed);
-    }
-
-    /// <summary>An empty ring of each character around the next one, and the last one filled.</summary>
-    static string Rings(int size, string rings) => string.Join('\n', Enumerable.Range(0, size).Select(y => string.Concat(Enumerable.Range(0, size).Select(x => rings[Math.Min(rings.Length - 1, new[] { x, y, size - 1 - x, size - 1 - y }.Min())]))));
-
-    [Theory]
-    [InlineData(8, "KKR", "000000 100%", "0%")]
-    [InlineData(20, "KKKR", "000000 100%", "0%")]
-    // A half-transparent fringe belongs to what is behind it, and is an outline only when it is darker than that.
-    [InlineData(8, "FKR", "000000 100%", "0%")]
-    [InlineData(16, "FFKKR", "000000 100%", "0%")]
-    [InlineData(8, "ER", "none", "100%")]
-    [InlineData(8, "FR", "00000080 100%", "0%")]
-    // Something brighter deep inside a body is no reason to take the body for an outline.
-    [InlineData(16, "RRRRRW", "none", "100%")]
-    [InlineData(8, "EEEEEE", "none", "100%")]
-    [InlineData(20, "RRRRW", "C02020 100%", "0%")]
-    public void AnOutlineCanBeThickOrHaveAFringe(int size, string rings, string outline, string none) =>
-        Has(Row(Cli.Run("measure", Draw(Rings(size, rings), Colors + "F 00000080\nE C0202080\n"), "--dark", "5")), "outline", outline, "no-outline", none, "dark-inside", "0");
-
-    [Fact]
-    public void ABodyWithAHighlightNextToAThinOutlineIsNone() =>
-        // The black is 1 thick, and white is 2 behind the red edge of the lower part.
-        Has(Row(Cli.Run("measure", Draw("KKKKKKKK\nKRRRRRRK\nKRRRRRRK\nKRRRRRRK\nKRRRRRRK\nRRWWWWRR\nRRWWWWRR\nRRWWWWRR\nKKKKKKKK"))), "outline", "000000 80%", "no-outline", "20%");
-
-    [Fact]
-    public void AllOfAThickOutlineIsNotInsideButALineIs() =>
-        Has(Row(Cli.Run("measure", Draw("KKKKKKKK\nKKKKKKKK\nKKRRRRKK\nKKRKKRKK\nKKRRRRKK\nKKRRRRKK\nKKKKKKKK\nKKKKKKKK"))), "dark-inside", "2");
-
-    [Fact]
-    public void ArtSavedTwiceAsBigHasTheSameOutline()
-    {
-        var big = string.Join('\n', Figure.Split('\n').Select(r => string.Concat(r.Select(c => $"{c}{c}"))).SelectMany(r => new[] { r, r }));
-        Has(Row(Cli.Run("measure", Draw(big))), "no-outline", "17%", "outline", "000000 83%");
-    }
-
-    [Fact]
-    public void ASpriteWithoutAnOutlineIsOutsideAStyleWithThickOnes()
-    {
-        var printed = Cli.Run("measure", Draw("RRRRRRRR\nRRRRWRRR\nRRRRRRRR\nRRRRRRRR\nRRRRRRRR\nRRRRRRRR"), "--against", Draw(Rings(8, "KKR")), "--against", Draw(Rings(10, "KKW")));
-        Has(Row(printed), "no-outline", "0%", "outline", "000000 100%");
-        Has(Row(printed, 1), "no-outline", "*100%", "outline", "*000000 0% (100%)");
+        Assert.StartsWith("* is outside the range of the references\n", printed);
     }
 
     [Fact]
@@ -141,29 +83,6 @@ public class MeasureTests
         Refusal.Contains("there is no other sprite to compare with", "measure", a, "--against", a);
         // Another part of the same sheet is another sprite.
         Has(Row(Cli.Run("measure", a + ":3,5,1,1", "--against", a + ":4,5,1,1")), "sprite", "1 reference");
-    }
-
-    [Fact]
-    public void ASolidBackgroundIsPointedOut()
-    {
-        const uint red = 0xC02020FF, green = 0x008000FF;
-        var path = WritePng(3, green, green, green, green, red, green, green, green, green);
-        Assert.EndsWith($"\nnote: {Path.GetFileName(path)} has 008000 all around it; if that is a background, add --empty 008000", Cli.Run("measure", path));
-        Assert.DoesNotContain("note:", Cli.Run("measure", path, "--empty", "008000"));
-        Assert.DoesNotContain("note:", Cli.Run("measure", Draw(Figure)));
-    }
-
-    [Fact]
-    public void ABigPictureWithABackgroundIsMeasuredSoon()
-    {
-        // A second or so. Work that grows with the thickness of an outline too takes more than a minute.
-        var pixels = new uint[1024 * 1024];
-        Array.Fill(pixels, 0x008000FFu);
-        pixels[512 * 1024 + 512] = 0xC02020FF;
-        var path = WritePng(1024, pixels);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        Assert.EndsWith("add --empty 008000", Cli.Run("measure", path));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}");
     }
 
     [Fact]
