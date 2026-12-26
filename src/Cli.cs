@@ -17,7 +17,6 @@ static class Cli
         ["flip"] = FlipCommand.Run,
         ["mirror"] = MirrorCommand.Run,
         ["move"] = MoveCommand.Run,
-        ["grow"] = GrowCommand.Run,
         ["resize"] = ResizeCommand.Run,
         ["boxes"] = BoxesCommand.Run,
         ["cut"] = CutCommand.Run,

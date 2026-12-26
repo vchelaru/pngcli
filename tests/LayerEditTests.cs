@@ -385,67 +385,6 @@ public class BandTests
         Edited.Refuses(message, "band", Edited.Sprite("K"), "#band", ["--through", through, .. options]);
 }
 
-public class GrowTests
-{
-    const string Strap = "..KKKKK..\nKKSSSSSKK\nKSSSSSSSK\nKSTTTTTSK\nKKKKKKKKK";
-
-    static string Grow(string rows, params string[] options) => Edited.Run("grow", Edited.Sprite(rows), "#part", options);
-
-    [Fact]
-    public void ThickerKeepsTheOutlineAndShading()
-    {
-        var path = Edited.Sprite(Strap);
-        Assert.EndsWith(",\"unsure\":[]}", Cli.Run("grow", path + "#part", "--bottom", "1"));
-        Assert.Equal("layer part at 2,2\n..KKKKK..\nKKSSSSSKK\nKSSSSSSSK\nKSSSSSSSK\nKSTTTTTSK\nKKKKKKKKK", Edited.Layer(path));
-        Cli.Run("grow", path + "#part", "--bottom", "-1");
-        Assert.Equal("layer part at 2,2\n" + Strap + "\n.........", Edited.Layer(path));
-    }
-
-    [Theory]
-    [InlineData("--left", "layer part at 1,2\nKKKK.\nKSSTK\nKKKK.")]
-    [InlineData("--right", "layer part at 2,2\nKKKK.\nKSSTK\nKKKK.")]
-    [InlineData("--top", "layer part at 2,1\nKKK.\nKSTK\nKSTK\nKKK.")]
-    public void EachSide(string side, string expected) => Assert.Equal(expected, Grow("KKK.\nKSTK\nKKK.", side, "1"));
-
-    [Fact]
-    public void SeveralSidesAtOnce() => Assert.Equal("layer part at 1,1\nKKKKK\nKSSSK\nKSSSK\nKSSSK\nKKKKK", Grow("KKK\nKSK\nKKK", "--left", "1", "--top", "1", "--right", "1", "--bottom", "1"));
-
-    [Fact]
-    public void OnlyThePartUpToTheFirstGapMoves() => Assert.Equal("layer part at 2,2\nKK\nK.\nKK\nKK", Grow("KK\nK.\nKK", "--bottom", "1"));
-
-    [Fact]
-    public void SaysWhereTheMainColorDidNotDecide()
-    {
-        // The second column has no main color; the longest other one is stretched.
-        var path = Edited.Sprite("KKKKK\nKTSSK\nKTSSK\nKQSSK\nKKKKK");
-        Assert.EndsWith(",\"unsure\":[\"3,2,1,6\"]}", Cli.Run("grow", path + "#part", "--bottom", "1"));
-        Assert.Equal("layer part at 2,2\nKKKKK\nKTSSK\nKTSSK\nKTSSK\nKQSSK\nKKKKK", Edited.Layer(path));
-    }
-
-    [Fact]
-    public void AColorThatMostOfAColumnHasIsSureAndTheOthersAreListedApart()
-    {
-        // The first and last column are nearly all outline. The second and the fifth have no main color, and are not next to each other.
-        var path = Edited.Sprite("TKKKKKT\nKTSSTSK\nKTSSTSK\nKQSSQSK\nKKKKKKK");
-        Assert.EndsWith(",\"unsure\":[\"3,2,1,6\",\"6,2,1,6\"]}", Cli.Run("grow", path + "#part", "--bottom", "1"));
-        Assert.Equal("layer part at 2,2\nTKKKKKT\nKTSSTSK\nKTSSTSK\nKTSSTSK\nKQSSQSK\nKKKKKKK", Edited.Layer(path));
-    }
-
-    [Fact]
-    public void ABoxStretchesOnlyItsColumns()
-    {
-        Assert.Equal("layer part at 2,2\nKKKK\nKSSK\nKKSK\n..KK", Edited.Run("grow", Edited.Sprite("KKKK\nKSSK\nKKKK"), "#part:4,2,2,3", "--bottom", "1"));
-        Edited.Refuses("would cover the layer's own pixel at 2,4, outside the box", "grow", Edited.Sprite("K\nK\nK"), "#part:2,2,1,2", "--bottom", "1");
-    }
-
-    [Theory]
-    [InlineData("first make room with \"pngcli resize <file> --left 1 --bottom 3\"", "--left", "3", "--bottom", "12")]
-    [InlineData("nothing to change", "--left", "0")]
-    [InlineData("nothing would be left; shrink by less", "--left", "-3")]
-    [InlineData("--top must be a whole number from -256 to 256: 1.5", "--top", "1.5")]
-    public void Refusals(string message, params string[] options) => Edited.Refuses(message, "grow", Edited.Sprite("K"), "#part", options);
-}
-
 public class OutTests
 {
     [Fact]
