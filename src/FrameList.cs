@@ -12,12 +12,12 @@ partial class FrameList
     const string Header = Drawing.Header, PointHeader = Drawing.PointHeader, FromHeader = "points from ",
         HeaderForm = "\"drawing <image> on <animation or picture>\", such as \"drawing head.sprite#hat on hero.achj\", or \"point <name> on <animation or picture>\"";
 
-    /// <summary>In front of a line that is left out, such as a frame that the drawing may not fit.</summary>
+    /// <summary>In front of a line that is left out.</summary>
     const string Off = "#";
 
     /// <param name="X">Where the anchor of the drawing's picture goes in the frame.</param>
     /// <param name="Label">What to call the frame in a picture.</param>
-    /// <param name="Given">The place that the file or the command said, which for a drawing in game direction is not X,Y on the sheet.</param>
+    /// <param name="Given">The place that the file said, which for a drawing in game direction is not X,Y on the sheet.</param>
     public record Entry(int Line, Drawing Drawing, Frame Frame, int X, int Y, string Label, (int X, int Y) Given)
     {
         public static Entry At(int line, Drawing drawing, Frame frame, (int X, int Y) place, string label) =>
@@ -80,22 +80,11 @@ partial class FrameList
 
     public List<DrawnFrame> Frames { get; } = [];
     readonly List<Entry> pointsFrom = [];
-    readonly List<(string Drawing, string Source, string Frame)> off = [];
     readonly string folder;
 
     /// <summary>A frame, then the drawing's place in it or a point and maybe how far from that, and maybe a name.</summary>
     [GeneratedRegex(@"^(?<frame>.+?)\s+at\s+(?:(?<at>-?\d+,-?\d+)|(?<point>[A-Za-z][\w-]*)(?:\s+(?<at>-?\d+,-?\d+))?)(?:\s+(?<label>.+))?$")]
     private static partial Regex FrameLine { get; }
-
-    /// <summary>Whether a drawing already has a line for a frame that is left out.</summary>
-    public bool IsOff(Drawing drawing, Frame frame) => off.Exists(o => Animation.IsFor(o.Frame, frame.Name) && o.Drawing == (drawing.IsPoint ? PointHeader + drawing.File : Path.GetFullPath(drawing.Text).ToUpperInvariant()) && IsPath(o.Source, frame.Source));
-
-    /// <summary>The frames that have a drawing.</summary>
-    /// <param name="drawing">With its path relative to the current folder.</param>
-    public List<Entry> EntriesOf(Drawing drawing) => [.. drawing.IsPoint ? Points.Where(p => p.Drawing.File == drawing.File) : Entries.Where(e => IsPath(TextOf(e.Drawing), drawing.Text))];
-
-    /// <summary>What a command can be given for a drawing in the file.</summary>
-    public string TextOf(Drawing drawing) => Path.Combine(folder, drawing.Text);
 
     static bool IsPath(string a, string b) => Path.GetFullPath(a).Equals(Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
@@ -130,12 +119,7 @@ partial class FrameList
         for (var i = 0; i < lines.Length; i++)
         {
             var (line, content) = (i + 1, lines[i].Trim());
-            if (content == "") continue;
-            if (content.StartsWith(Off, StringComparison.Ordinal))
-            {
-                if (drawing is { } above && FrameLine.Match(content[Off.Length..].Trim()) is { Success: true } left && isForPoints == above.Drawing.IsPoint) off.Add((KeyOf(above.Drawing), above.Source, left.Groups["frame"].Value));
-                continue;
-            }
+            if (content == "" || content.StartsWith(Off, StringComparison.Ordinal)) continue;
             try
             {
                 if (content.StartsWith(FromHeader, StringComparison.Ordinal))
@@ -189,31 +173,5 @@ partial class FrameList
 
         static (int X, int Y) InGame(Entry entry) => entry.Frame.Turn.ToGame(new(entry.X, entry.Y, 1, 1), entry.Frame.Picture.Box.Width, entry.Frame.Picture.Box.Height) is var box ? (box.Left, box.Top) : default;
         (int X, int Y) Count((int X, int Y) inGame) => isInGame ? inGame : frame.Turn.ToSheet(new(inGame.X, inGame.Y, 1, 1), frame.Size.Width, frame.Size.Height) is var box ? (box.Left, box.Top) : default;
-    }
-
-    /// <summary>What says that a line that is left out is for a drawing or a point.</summary>
-    string KeyOf(Drawing drawing) => drawing.IsPoint ? PointHeader + drawing.File : Path.GetFullPath(TextOf(drawing)).ToUpperInvariant();
-
-    /// <summary>Adds lines to the end of a file, or makes it. What is already there stays as it is.</summary>
-    /// <param name="frames">With whether to leave the frame out until someone deletes the "#".</param>
-    /// <param name="drawing">What Drawing.Text returns.</param>
-    public static void Append(string path, string drawing, IEnumerable<(Frame Frame, int X, int Y, bool IsOff)> frames, bool isPoint = false)
-    {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        var old = File.Exists(path) ? File.ReadAllText(path) : "";
-        var newLine = old.Contains("\r\n") ? "\r\n" : "\n";
-        if (old != "" && !old.EndsWith('\n')) old += newLine;
-        var last = old.Split('\n').Select(l => l.Trim()).LastOrDefault(l => new[] { Header, PointHeader, FromHeader }.Any(h => l.StartsWith(h, StringComparison.Ordinal)));
-        foreach (var (frame, x, y, isOff) in frames)
-        {
-            var header = $"{(isPoint ? PointHeader + drawing : Header + Relative(drawing))} on {Relative(frame.Source)}";
-            if (header != last) old += $"{(old == "" ? "" : newLine)}{header}{newLine}{newLine}";
-            last = header;
-            old += $"{(isOff ? $"{Off} " : "")}{frame.Name} at {x},{y}{newLine}";
-        }
-        File.WriteAllText(path, old);
-
-        // The "#" and ":" after the file name are no part of a path, but come through unchanged.
-        string Relative(string text) => Path.GetRelativePath(folder, text).Replace('\\', '/');
     }
 }

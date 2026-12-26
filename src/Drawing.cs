@@ -2,7 +2,7 @@ namespace PngCli;
 
 /// <summary>Something drawn once to put on frames, in front of their art, behind it, or partly both.</summary>
 /// <param name="File">The image as it was given, or the name of a point.</param>
-/// <param name="Options">What "follow" was given to say what is behind and which way round it is, with a space in front, or nothing.</param>
+/// <param name="Options">What is behind and which way round it is, with a space in front, or nothing.</param>
 /// <param name="Picture">All of it.</param>
 /// <param name="Back">What goes behind the art, as big as the picture's image.</param>
 record Drawing(string File, string Options, Picture Picture, Image? Back, Image? Front)
@@ -20,9 +20,6 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
 
     /// <summary>How a .frames file writes it, such as "pack.sprite around base".</summary>
     public string Text => File + Options.Replace(" --", " ");
-
-    public static string OptionsOf(bool isBehind, string? around, bool isInGame) => (!isBehind ? around == null ? "" : Around + around
-        : around == null ? Behind : throw new CliError("give --behind when all of the drawing goes behind the art, or --around <layer> when some layers do, not both")) + (isInGame ? InGame : "");
 
     /// <param name="text">What Text returns.</param>
     /// <param name="folder">What its path is relative to.</param>

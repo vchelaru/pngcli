@@ -172,10 +172,7 @@ class SheetUpdate
                 text.Append($"ALSO CHANGED: {group.Key.Chain} (frames {frames}) shows boxes of {group.Key.With} on the sheet, so it gets the drawing too\n");
                 continue;
             }
-            var names = all.Count(f => f.Chain == group.Key.Chain) == group.Count() ? [group.Key.Chain] : group.Select(o => o.Frame.Name);
-            text.Append($"WITHOUT THE DRAWING: {group.Key.Chain} (frames {frames}) shows the same boxes as {group.Key.With} did and stays as it was. To add it, run this, then draw again:\n");
-            foreach (var drawing in group.First().With!.Entry.Entries.Select(e => e.Drawing))
-                text.Append($"  pngcli follow {Quote(Short(framesFile))} {Quote(Short(Path.Combine(Path.GetDirectoryName(framesFile) ?? "", drawing.File)))} {string.Join(' ', names.Select(n => Quote($"{Short(animationFile)}#{n}")))} --on {Quote($"{Short(animationFile)}#{group.First().With!.Old.Name}")}{drawing.Options}\n");
+            text.Append($"WITHOUT THE DRAWING: {group.Key.Chain} (frames {frames}) shows the same boxes as {group.Key.With} did and stays as it was. To add it, write a line for {(group.Count() == 1 ? "that frame" : "those frames")} below the drawing in {Quote(Short(framesFile))}, then draw again\n");
         }
         // The new PNG is a copy of the sheet, so the frames that were left out can show it too, and the game then loads one texture instead of two.
         if (rest.Length > 0 && !SamePath(texture, changes[0].Old.Image))
