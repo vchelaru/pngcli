@@ -1,6 +1,6 @@
 ---
 name: pngcli
-description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art, and for matching an existing art style. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies, drawing a sprite that has to look like others."
+description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art, and for matching an existing art style. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies, drawing a sprite that has to look like others, drawing or checking a walk or other animation, making a GIF."
 ---
 
 # pngcli
@@ -35,6 +35,14 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 - **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite`, and in a grid printed from one, they stay.
 - **`place` replaces, transparent pixels included.** A new sprite that is smaller than the old one leaves the old one's edges around it, so keep the box the same size.
 - **In Git Bash, write paths inside `--view` as `C:/...`.** Git Bash turns `/c/...` into a Windows path only when it starts the argument.
+
+## Animations
+
+- **Name every part that must not change shape with `--solid` in `animate`**, such as the beak, head or helmet, and run it after each edit of a frame. People and agents miss a beak that is a pixel longer in one frame when they only look. Keep such a part as a layer with the same name in every frame's `.sprite`.
+- **To check a walk, open the still that `animate` writes, not the GIF**, which shows an agent only its first frame. Ask of each step:
+  - Which foot stays on the floor? Compare the floor columns it prints. The planted foot stays put when the picture moves along, or slides back by the same amount in every step when the figure walks in place.
+  - What changes for no reason? Marks on a part that should rest, or that only moves, are flicker.
+  - How does the loop close? The step from the last frame to the first should be as big as the others.
 
 ## Matching an existing style
 

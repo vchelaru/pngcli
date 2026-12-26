@@ -66,7 +66,7 @@ static class DiffCommand
     static (int X, int Y, int Different)? FindMove(Image a, Image b, bool[] ignored, int different)
     {
         if (different == 0 || a.Width * a.Height > MaxMovePixels) return null;
-        var (from, to) = (Colors(a), Colors(b));
+        var (from, to) = (a.Colors(), b.Colors());
         var most = different / 2;
         (int X, int Y, int Different)? best = null;
         // Of two moves that explain as much, the shorter one is right.
@@ -94,7 +94,5 @@ static class DiffCommand
             // Otherwise little of the drawing is there again.
             return same > count ? count : null;
         }
-
-        static uint[] Colors(Image image) => [.. Enumerable.Range(0, image.Width * image.Height).Select(i => Grid.Color(image.At(i % image.Width, i / image.Width))).Select(c => (c & 0xFF) == 0 ? 0 : c)];
     }
 }

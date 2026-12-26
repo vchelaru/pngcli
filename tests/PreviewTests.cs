@@ -169,6 +169,32 @@ public class PreviewTests
     [Fact]
     public void ATooBigPictureIsRefused() => Refusal.Contains("the picture would be 2032x1052 at zoom 1000, over the limit of 2000x2000; what fits: --columns 1 --zoom 984",
         "preview", NewPath(), "--view", $"A={WritePng(2, Red, Red)}", "--zoom", "1000");
+
+    [Fact]
+    public void ACellCanBeLeftEmptyAndARowEndEarly()
+    {
+        string a = $"A={WritePng(1, Red)}", b = $"B={WritePng(1, Blue)}";
+        // At zoom 1 a cell is as wide as its title: 1 letter of 5 pixels, twice as large.
+        const int cell = 10 + 16, row = 20 + 1 + 16;
+        var at = Show(out var printed, "--view", a, "--view", "empty", "--view", b, "--view", "new-row", "--view", b, "--zoom", "1");
+        Assert.Equal($"{{\"width\":{16 + 3 * cell},\"height\":{16 + 2 * row},\"zoom\":1,\"area\":\"0,0,1,1\"}}", printed);
+        Assert.Equal([Red, Background, Blue], new[] { 0, 1, 2 }.Select(i => at(Left + i * cell, Top)));
+        Assert.Equal([Blue, Background, Background], new[] { 0, 1, 2 }.Select(i => at(Left + i * cell, Top + row)));
+        at = Show(out printed, "--view", a, "--view", "new-row", "--view", b, "--zoom", "1", "--columns", "2");
+        Assert.StartsWith($"{{\"width\":{16 + 2 * cell},", printed);
+        Assert.Equal((Background, Blue), (at(Left + cell, Top), at(Left, Top + row)));
+        Refusal.Contains("nothing to show", "preview", NewPath(), "--view", "empty");
+        // Other columns would break the rows.
+        Assert.DoesNotContain("or --columns", Assert.Throws<CliError>(() => Cli.Run("preview", NewPath(), "--view", a, "--view", "new-row", "--view", b, "--zoom", "1000")).Message);
+    }
+
+    [Fact]
+    public void TheViewBeforeAnEmptyCellIsTheOneBehind()
+    {
+        var (a, b) = (WritePng(2, Red, Clear), WritePng(2, Clear, Blue));
+        var at = Show("--view", $"A={a}", "--view", "empty", "--view", $"B={b}", "--onion", "--columns", "3", "--zoom", "10");
+        Assert.NotEqual(Light, at(Left + 2 * (20 + 16), Top));
+    }
 }
 
 public class OutputTests
