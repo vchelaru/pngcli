@@ -39,11 +39,11 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 ## Matching an existing style
 
 - **Measure the references first**, before drawing: `measure` with several sprites of that style, then the new one with `--against` them. Fix or justify each `*`.
+- **Form gives a new sprite away more than colors and outline do.** Before drawing, enlarge the references with `lineup`, write down their answers to these, and do the same:
+  - What big masses is a figure built from, and how do they join: flowing into each other, or as separate parts?
+  - Which parts do inner lines describe, how long are they, and are there any at all?
+  - Where does shading sit, and what shape do its areas have: patches, bands, dithering, or flat color?
+  - What does a face have, how big is it, and what makes its expression?
+  - How are hands and feet drawn: color, size against the body, and stance?
 - **Then judge in a `lineup --numbered` with real sprites, by an agent that doesn't know which one is new.** Put the new one in a random place, and give the judge only the picture, because the command prints the names. Ask which one doesn't belong and why.
-- **Colors and outline are the easy part. What gives a new sprite away is form**, so spend the time there:
-  - Build it from two or three big masses that flow into each other. Parts that were drawn separately and laid on top look stuck on.
-  - Every inner black line describes a part. Evenly spaced parallel lines or loose dashes look like a pattern.
-  - Shade in uneven patches that follow the form, not in even bands or rings.
-  - The face reads at once: an eye with a clear pupil, a mouth, an expression. A smooth face without a mouth looks like a sticker.
-  - Feet have a color of their own, a size that fits the body, and a step or a lean.
 - **Fix the details the judge named and keep the character.** Simplifying a figure until it no longer reads is worse.

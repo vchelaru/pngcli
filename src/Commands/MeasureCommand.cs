@@ -21,8 +21,10 @@ static class MeasureCommand
         var files = new ReadFiles();
         var empty = args.Get("empty") is { } given ? Empty.Parse(given) : [];
         var (sprites, references) = (Read(args.Positional), Read(args.All("against")));
-        if (sprites.FirstOrDefault(s => references.Any(r => r.Key == s.Key)) is { Name: not null } both)
-            throw new CliError($"{both.Name} is one of the references too, so it can't be outside their range; leave it out of --against");
+        // A sprite among its own references would never be outside their range.
+        var both = references.Where(r => sprites.Any(s => s.Key == r.Key)).ToArray();
+        if (both.Length > 0 && both.Length == references.Length) throw new CliError("there is no other sprite to compare with; --against has only the sprites to measure");
+        references = [.. references.Except(both)];
 
         var basis = references.Length > 0 ? references : sprites;
         var (dark, why) = args.Get("dark") is { } text ? (Box.ParsePixels("dark", text, 0, 100), "") : Dark([.. basis.Select(b => b.Style)]);
@@ -35,9 +37,12 @@ static class MeasureCommand
         return string.Join('\n', [
             $"dark is a brightness up to {dark}{why}",
             .. compared.Length > 0 ? [$"{Mark} is outside the range of the references"] : Array.Empty<string>(),
-            .. table.Select(r => string.Join("  ", r.Select((cell, c) => c == 0 || c >= Numbers.Length + 2 ? cell.PadRight(widths[c]) : cell.PadLeft(widths[c]))).TrimEnd())]);
+            .. both.Length > 0 ? [$"left out of the references: {string.Join(", ", both.Select(b => b.Name))}"] : Array.Empty<string>(),
+            .. table.Select(r => string.Join("  ", r.Select((cell, c) => c == 0 || c >= Numbers.Length + 2 ? cell.PadRight(widths[c]) : cell.PadLeft(widths[c]))).TrimEnd()),
+            .. sprites.Concat(references).Where(s => s.Background != null).GroupBy(s => s.Background!.Value)
+                .Select(g => $"note: {(g.Count() == 1 ? $"{g.First().Name} has" : $"{g.Count()} sprites have")} {Grid.Hex(g.Key)} all around {(g.Count() == 1 ? "it" : "them")}; if that is a background, add --empty {string.Join(',', empty.Append(g.Key).Select(Grid.Hex))}")]);
 
-        (string Name, string Key, string At, Style Style)[] Read(IEnumerable<string> texts)
+        (string Name, string Key, string At, Style Style, uint? Background)[] Read(IEnumerable<string> texts)
         {
             var pictures = texts.SelectMany(t => Picture.ReadEach(t, files)).ToArray();
             var names = Picture.ShortNames([.. pictures.Select(p => p.Name)]);
@@ -48,11 +53,11 @@ static class MeasureCommand
                 var at = (X: visible.Left + p.Picture.Box.Left - p.Picture.Origin.X, Y: visible.Top + p.Picture.Box.Top - p.Picture.Origin.Y);
                 // A layer is in the same file and box as its sprite.
                 var key = $"{Path.GetFullPath(p.Picture.File).ToUpperInvariant()} {p.Picture.Box} {(Sprite.IsSprite(p.Picture.File) ? Picture.Split(p.Name).Layer : "")}";
-                return (names[i], key, $"{at.X},{at.Y}", new Style(image, visible));
+                return (names[i], key, $"{at.X},{at.Y}", new Style(image, visible), Empty.Background(image));
             })];
         }
 
-        Measured[] Measure((string Name, string Key, string At, Style Style)[] found) => [.. found.Select(f => (f.Name, f.At, S: f.Style)).Select(f =>
+        Measured[] Measure((string Name, string Key, string At, Style Style, uint? Background)[] found) => [.. found.Select(f => (f.Name, f.At, S: f.Style)).Select(f =>
             new Measured(f.Name, f.At, [f.S.Box.Width, f.S.Box.Height, f.S.Pixels, f.S.Colors.Length, f.S.NoOutline, f.S.DarkInside(dark), .. f.S.Straight, f.S.Single, f.S.Changes], f.S.Outline, f.S.Colors))];
 
         // A color that every reference has is part of the style, so a sprite without it has 0% of it.

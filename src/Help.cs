@@ -399,8 +399,9 @@ static class Help
               at, width, height     The box around everything visible. All the rest is about what is in it.
               pixels, colors        How many are visible, and how many colors they have.
               no-outline            How much of the outer edge has no outline: the drawing itself ends there. An edge color is an outline
-                                    when half of it or more has something brighter behind it.
-              dark-inside           Dark pixels inside the shape, that don't touch what is outside: inner lines, eyes, dark areas.
+                                    when for half of it or more the next color inward is brighter, after about the same number of
+                                    pixels, up to a quarter of the sprite. A half-transparent fringe counts as what is behind it.
+              dark-inside           Dark pixels that are not on the edge or part of the outline: inner lines, eyes, dark areas.
               straight-left, ...    The longest straight run of the shape as seen from that side.
               single                Pixels that touch no other pixel of their own color.
               changes               How often the color changes along a row, on average.
@@ -408,6 +409,7 @@ static class Help
               colors                Each color with its part of the pixels, most common first.
             --against <references>  Repeatable. Adds a row with the range of these sprites, and puts a "*" in front of each value outside it. A
                                     color also gets its range behind it; one that all the references have and the sprite lacks is listed with 0%.
+                                    A sprite that is among its own references, such as in the same folder, is left out of them.
             --empty <colors>        Background colors to leave out, such as 008000,FF00FF.
             --dark <n>              The brightness up to which a color is dark, as "palette" prints it. Default: that of the most
                                     common outline of the references, or without them of the sprites, and a little more.
@@ -568,7 +570,8 @@ static class Help
             Fully transparent pixels are the same whatever color they hold. Prints one line of JSON: different (count) and bounds
             (x,y,w,h in <a>, or null when nothing differs).
             When <b> is mostly <a> moved by up to 16 pixels, adds moved (x,y to the right and down) and differentAfterMove (the pixels that
-            still differ after that). Not looked for in pictures with more pixels than 256x256.
+            still differ after that). Not looked for in pictures with more pixels than 256x256. When a color around both can hide a move,
+            hint says how to leave it out.
             --ignore <boxes>   Repeatable. Don't count what differs here: a box of <a>, frames as in "boxes", a .frames file for all of its frames,
                                or the list from "boxes" for what its notes left out; its background colors are then used too. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
             --empty <colors>   Treat these colors as transparent in both, to compare a sprite with a sheet that has a background.
@@ -622,7 +625,7 @@ static class Help
             An image can be a box on a sheet, such as Sheet.png:0,0,32,48. Frames are shown as in the game.
             --zoom <n>,<n>...       Picture pixels per image pixel, with a row of all sprites for each, such as 1,6. Default: 10, or the most that fits.
             --numbered              Numbers in place of names, for someone who should not know which one is new. The names are only printed.
-            --background <color>    RRGGBB. Default: A0A0A0. Use one from the game.
+            --background <color>    RRGGBB. Default: A0A0A0, or another when a sprite has that color. Use one from the game.
             --empty <colors>        Colors of a sheet's background to leave out, such as 008000,FF00FF.
             A picture over 2000 pixels wide or high is refused, and the message says what fits.
             Prints one line of JSON: width, height and zoom. With --numbered, then a line with the number and name of each sprite.

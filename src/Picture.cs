@@ -101,7 +101,7 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
 
     /// <summary>One picture, all sprites of a sheet file, or all pictures in a folder and its folders.</summary>
     public static IEnumerable<(string Name, Picture Picture)> ReadAll(string text, ReadFiles? files = null) =>
-        SpriteSheet.IsSheet(text) ? SpriteSheet.Load(text).Images.Select(i => (i.File, new Picture(i.File, i.Image, i.Image.Whole, [])))
+        SpriteSheet.IsSheet(text) ? SpriteSheet.Load(text).Images.Select(i => (i.File, new Picture(Path.Combine(Path.GetDirectoryName(text)!, i.File), i.Image, i.Image.Whole, [])))
             : Directory.Exists(text) ? InFolder(text).Select(f => (f, Read(f, files: files, all: true)))
             : [(text, Read(text, files: files, all: true))];
 

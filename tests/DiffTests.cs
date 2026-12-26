@@ -60,4 +60,13 @@ public class DiffTests
         var other = WritePng(5, Red, Blue, Clear, Clear, Clear, Blue, Blue, Clear, Clear, Clear, Blue, Blue, Clear, Clear, Clear, Clear, Clear, Clear, Clear, Clear);
         Assert.Equal("{\"different\":6,\"bounds\":\"0,0,3,3\"}", Cli.Run("diff", Drawing, other));
     }
+
+    [Fact]
+    public void ABackgroundThatHidesAMoveIsPointedOut()
+    {
+        var (a, b) = (WritePng(3, Blue, Blue, Blue, Blue, Red, Blue, Blue, Blue, Blue), WritePng(3, Blue, Blue, Blue, Blue, Blue, Red, Blue, Blue, Blue));
+        Assert.EndsWith(",\"hint\":\"if 0000FF is a background, add --empty 0000FF\"}", Cli.Run("diff", a, b));
+        Assert.EndsWith(",\"moved\":\"1,0\",\"differentAfterMove\":0}", Cli.Run("diff", a, b, "--empty", "0000FF"));
+        Assert.DoesNotContain("hint", Cli.Run("diff", a, a));
+    }
 }

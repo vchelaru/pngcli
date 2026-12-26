@@ -49,7 +49,10 @@ static class DiffCommand
         var bounds = count == 0 ? "null" : $"\"{new Box(first.Box.Left + left, first.Box.Top + top, right - left, bottom - top)}\"";
         var ignoredPart = args.Get("ignore") == null ? "" : $",\"ignored\":{ignoredCount}";
         var movedPart = FindMove(a, b, ignored, count) is { } move ? $",\"moved\":\"{move.X},{move.Y}\",\"differentAfterMove\":{move.Different}" : "";
-        return $$"""{"different":{{count}},"bounds":{{bounds}}{{ignoredPart}}{{movedPart}}}""";
+        // A background covers the drawing's own place, and a move can't bring it along.
+        var hintPart = count > 0 && movedPart == "" && args.Get("empty") == null && a.Width * a.Height <= MaxMovePixels && Empty.Background(a) is { } around && Empty.Background(b) == around
+            ? $",\"hint\":\"if {Grid.Hex(around)} is a background, add --empty {Grid.Hex(around)}\"" : "";
+        return $$"""{"different":{{count}},"bounds":{{bounds}}{{ignoredPart}}{{movedPart}}{{hintPart}}}""";
 
         IEnumerable<Box> Ignored(string text) => FrameList.IsFrameList(text) ? FrameList.Load(text, files).Entries.Select(e => e.Frame.Picture.Box)
             : Animation.FileEnd(text) >= 0 ? Frame.Find(text, files).Select(f => f.Picture.Box)

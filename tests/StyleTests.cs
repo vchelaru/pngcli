@@ -80,13 +80,77 @@ public class MeasureTests
         Assert.Contains("\n* is outside the range of the references\n", printed);
     }
 
+    /// <summary>An empty ring of each character around the next one, and the last one filled.</summary>
+    static string Rings(int size, string rings) => string.Join('\n', Enumerable.Range(0, size).Select(y => string.Concat(Enumerable.Range(0, size).Select(x => rings[Math.Min(rings.Length - 1, new[] { x, y, size - 1 - x, size - 1 - y }.Min())]))));
+
+    [Theory]
+    [InlineData(8, "KKR", "000000 100%", "0%")]
+    [InlineData(20, "KKKR", "000000 100%", "0%")]
+    // A half-transparent fringe belongs to what is behind it, and is an outline only when it is darker than that.
+    [InlineData(8, "FKR", "000000 100%", "0%")]
+    [InlineData(16, "FFKKR", "000000 100%", "0%")]
+    [InlineData(8, "ER", "none", "100%")]
+    [InlineData(8, "FR", "00000080 100%", "0%")]
+    // Something brighter deep inside a body is no reason to take the body for an outline.
+    [InlineData(16, "RRRRRW", "none", "100%")]
+    [InlineData(8, "EEEEEE", "none", "100%")]
+    [InlineData(20, "RRRRW", "C02020 100%", "0%")]
+    public void AnOutlineCanBeThickOrHaveAFringe(int size, string rings, string outline, string none) =>
+        Has(Row(Cli.Run("measure", Draw(Rings(size, rings), Colors + "F 00000080\nE C0202080\n"), "--dark", "5")), "outline", outline, "no-outline", none, "dark-inside", "0");
+
     [Fact]
-    public void ASpriteThatIsAReferenceTooIsRefused()
+    public void ABodyWithAHighlightNextToAThinOutlineIsNone() =>
+        // The black is 1 thick, and white is 2 behind the red edge of the lower part.
+        Has(Row(Cli.Run("measure", Draw("KKKKKKKK\nKRRRRRRK\nKRRRRRRK\nKRRRRRRK\nKRRRRRRK\nRRWWWWRR\nRRWWWWRR\nRRWWWWRR\nKKKKKKKK"))), "outline", "000000 80%", "no-outline", "20%");
+
+    [Fact]
+    public void AllOfAThickOutlineIsNotInsideButALineIs() =>
+        Has(Row(Cli.Run("measure", Draw("KKKKKKKK\nKKKKKKKK\nKKRRRRKK\nKKRKKRKK\nKKRRRRKK\nKKRRRRKK\nKKKKKKKK\nKKKKKKKK"))), "dark-inside", "2");
+
+    [Fact]
+    public void ArtSavedTwiceAsBigHasTheSameOutline()
     {
-        var path = Draw("KK\nKK");
-        Refusal.Contains("is one of the references too", "measure", path, "--against", path);
+        var big = string.Join('\n', Figure.Split('\n').Select(r => string.Concat(r.Select(c => $"{c}{c}"))).SelectMany(r => new[] { r, r }));
+        Has(Row(Cli.Run("measure", Draw(big))), "no-outline", "17%", "outline", "000000 83%");
+    }
+
+    [Fact]
+    public void ASpriteWithoutAnOutlineIsOutsideAStyleWithThickOnes()
+    {
+        var printed = Cli.Run("measure", Draw("RRRRRRRR\nRRRRWRRR\nRRRRRRRR\nRRRRRRRR\nRRRRRRRR\nRRRRRRRR"), "--against", Draw(Rings(8, "KKR")), "--against", Draw(Rings(10, "KKW")));
+        Has(Row(printed), "no-outline", "0%", "outline", "000000 100%");
+        Has(Row(printed, 1), "no-outline", "*100%", "outline", "*000000 0% (100%)");
+    }
+
+    [Fact]
+    public void ASpriteIsNotItsOwnReference()
+    {
+        var folder = Directory.CreateDirectory(NewPath("")).FullName;
+        var (a, b) = (Path.Combine(folder, "a.sprite"), Path.Combine(folder, "b.sprite"));
+        File.Copy(Draw("KK\nKK"), a);
+        File.Copy(Draw("KKK\nKKK"), b);
+        File.WriteAllText(Path.Combine(folder, "all.sheet"), "size 80,40\na.sprite at 0,0\nb.sprite at 40,0\n");
+        foreach (var references in new[] { Path.Combine(folder, "all.sheet"), folder })
+        {
+            if (references == folder) File.Delete(Path.Combine(folder, "all.sheet"));
+            var printed = Cli.Run("measure", a, "--against", references);
+            Has(Row(printed), "sprite", "1 reference", "width", "3");
+            Has(Row(printed, 1), "width", "*2");
+            Assert.Contains("\nleft out of the references: a.sprite\n", printed);
+        }
+        Refusal.Contains("there is no other sprite to compare with", "measure", a, "--against", a);
         // Another part of the same sheet is another sprite.
-        Cli.Run("measure", path + ":3,5,1,1", "--against", path + ":4,5,1,1");
+        Has(Row(Cli.Run("measure", a + ":3,5,1,1", "--against", a + ":4,5,1,1")), "sprite", "1 reference");
+    }
+
+    [Fact]
+    public void ASolidBackgroundIsPointedOut()
+    {
+        const uint red = 0xC02020FF, green = 0x008000FF;
+        var path = WritePng(3, green, green, green, green, red, green, green, green, green);
+        Assert.EndsWith($"\nnote: {Path.GetFileName(path)} has 008000 all around it; if that is a background, add --empty 008000", Cli.Run("measure", path));
+        Assert.DoesNotContain("note:", Cli.Run("measure", path, "--empty", "008000"));
+        Assert.DoesNotContain("note:", Cli.Run("measure", Draw(Figure)));
     }
 
     [Fact]
@@ -172,11 +236,25 @@ public class LineupTests
     }
 
     [Fact]
+    public void NothingVanishesInTheBackground()
+    {
+        var gray = WritePng(1, Gray);
+        var (at, printed) = Show(gray, "--zoom", "20", "--numbered");
+        Assert.NotEqual(at(0, 0), at(16, 16));
+        Assert.Equal(Gray, at(16, 16));
+        Assert.DoesNotContain("note:", printed);
+        Assert.EndsWith("\nnote: 1 pixels have the color of the background, so they can't be seen; use another --background", Show(gray, "--background", "A0A0A0").Printed);
+    }
+
+    [Fact]
     public void WithoutZoomItIsTheMostThatFits()
     {
         var wide = WritePng(300, new uint[300].Select(_ => Red).ToArray());
         Assert.Contains("\"zoom\":\"6\"", Show(wide, "--numbered").Printed);
-        Refusal.Contains("the most that fits is --zoom 6", "lineup", NewPath(), wide, "--zoom", "1,7", "--numbered");
+        Refusal.Contains("what fits: --zoom 1,6", "lineup", NewPath(), wide, "--zoom", "1,7", "--numbered");
+        // Alone, 9 would fit below 2000 high. Both rows together don't.
+        var high = WritePng(1, new uint[200].Select(_ => Red).ToArray());
+        Refusal.Contains("what fits: --zoom 4,5", "lineup", NewPath(), high, "--zoom", "4,9", "--numbered");
         Refusal.Contains("is one of the inputs", "lineup", wide, wide);
     }
 }
