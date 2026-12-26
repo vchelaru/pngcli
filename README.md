@@ -30,6 +30,15 @@ pngcli preview look.png --view "Before=Sheet.png:0,0,32,48" --view "After=head.s
 pngcli draw head.sprite head.png
 ```
 
+A `.sheet` lists sprites and where each goes on a sprite sheet. `cut` makes one from an existing sheet PNG and a list of boxes, and `draw` writes it as a PNG again:
+
+```
+size 1024,1024
+
+player/head.sprite at 0,0
+player/hat.sprite at 32,0
+```
+
 For a quick change to a PNG, `pixels` prints it as one plain grid and `draw` turns the edited grid back.
 
 Run `pngcli --help` for the command list and `pngcli <command> --help` for each command's options and an example. The help (`src/Help.cs`) is the only command reference; keep it current when changing a command.

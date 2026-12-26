@@ -75,7 +75,7 @@ static class Grid
             if (inColors) { if (words[0] != Note) AddColor(colors, words, file, line); continue; }
             if (words is [ColorsLine]) { inColors = true; continue; }
             if (words is ["box", _] && rows.Count == 0) continue;
-            if (words is ["size", _] && rows.Count == 0) throw Error(file, line, $"this is a sprite or a sheet, not a plain grid; its name has to end in {Sprite.Extension} or .sheet");
+            if (words is ["size", _] && rows.Count == 0) throw Error(file, line, $"this is a sprite or a sheet, not a plain grid; its name has to end in {Sprite.Extension} or {SpriteSheet.Extension}");
 
             AddRow(rows, words, blankLine, file, line);
         }

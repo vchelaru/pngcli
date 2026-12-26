@@ -19,10 +19,11 @@ class Image(int width, int height, byte[] pixels)
 
     public static bool IsPng(ReadOnlySpan<byte> file) => file.StartsWith(Signature);
 
-    /// <summary>Reads a PNG, or draws a sprite.</summary>
+    /// <summary>Reads a PNG, or draws a sprite or a sheet.</summary>
     public static Image Read(string path)
     {
         if (Sprite.IsSprite(path)) return Sprite.Load(path).Draw();
+        if (SpriteSheet.IsSheet(path)) return SpriteSheet.Load(path).Draw();
         if (!File.Exists(path)) throw new CliError($"file not found: {path}");
         var bytes = File.ReadAllBytes(path);
         // The decoder also takes other formats, and cuts 16-bit colors down to 8 without saying so.
@@ -65,6 +66,31 @@ class Image(int width, int height, byte[] pixels)
             for (var x = area.Left; x < area.Right; x++)
                 if (At(x, y)[3] != 0) (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x + 1), y + 1);
         return left < right ? new(left, top, right - left, bottom - top) : null;
+    }
+
+    /// <summary>Replaces an area of another image, which has to hold all of this one.</summary>
+    public void CopyTo(Image target, int left, int top)
+    {
+        for (var y = 0; y < Height; y++)
+            Pixels.AsSpan(y * Width * 4, Width * 4).CopyTo(target.Pixels.AsSpan(((top + y) * target.Width + left) * 4));
+    }
+
+    public Image Part(Box box)
+    {
+        var part = new Image(box.Width, box.Height);
+        for (var y = 0; y < box.Height; y++)
+            Pixels.AsSpan(((box.Top + y) * Width + box.Left) * 4, box.Width * 4).CopyTo(part.Pixels.AsSpan(y * box.Width * 4));
+        return part;
+    }
+
+    /// <summary>Whether two images are the same but for colors hidden in transparent pixels.</summary>
+    public bool LooksLike(Image other)
+    {
+        if (Width != other.Width || Height != other.Height) return false;
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+                if (!At(x, y).SequenceEqual(other.At(x, y)) && (At(x, y)[3] != 0 || other.At(x, y)[3] != 0)) return false;
+        return true;
     }
 
     public void Write(string path)

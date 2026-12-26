@@ -1,6 +1,6 @@
 ---
 name: pngcli
-description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another."
+description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite and .sheet files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another."
 ---
 
 # pngcli
@@ -13,7 +13,8 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 - **Work in a loop: edit, preview, look.** `preview` before and after in one picture and open that picture. Repeat until it looks right; a grid that reads well can still look wrong.
 - **For a one-time change to a PNG, use a plain grid:** save `pixels --box` to a file, edit the rows, and `draw` it.
 - **Look at a sprite where it will be used**, such as a hat on the head: `preview` with `+` between the images, back to front.
-- **To put it into the sheet**, `place` it with `--at` set to the box's x,y.
+- **For a sheet that keeps changing, `cut` it once and edit the sprites**, then `draw` the `.sheet`. Take the boxes from what uses the sheet, such as its animation files, and check `outsidePixels`: art in no box is missing from the new sheet.
+- **To put a sprite into a sheet that is only a PNG**, `place` it with `--at` set to the box's x,y.
 - **Check every edit** with `diff --out` against the original, and look at the picture. The bounds show at once when an edit went outside the sprite.
 - **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite` they stay.
 - **`place` replaces, transparent pixels included.** A new sprite that is smaller than the old one leaves the old one's edges around it, so keep the box the same size.

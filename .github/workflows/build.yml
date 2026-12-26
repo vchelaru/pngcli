@@ -50,6 +50,10 @@ jobs:
           if ($result -ne '{"different":0,"bounds":null}') { throw "the round trip changed pixels: $result" }
           check/pngcli.exe sprite check/drawn.png check/art.sprite
           check/pngcli.exe layer check/art.sprite check/drawn.png front --box 0,0,1,1 --at 2,1
+          "a 0,0,2,2`nb 2,0,1,2" | Set-Content check/boxes.txt
+          check/pngcli.exe cut check/drawn.png check/boxes.txt check/all.sheet
+          $result = check/pngcli.exe diff check/drawn.png check/all.sheet
+          if ($result -ne '{"different":0,"bounds":null}') { throw "cutting changed pixels: $result" }
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"
 
       - uses: actions/upload-artifact@v4

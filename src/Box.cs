@@ -27,6 +27,8 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
 
     public bool FitsIn(Image image) => Left >= 0 && Top >= 0 && Width <= image.Width - Left && Height <= image.Height - Top;
 
+    public bool Overlaps(Box other) => Left < other.Right && other.Left < Right && Top < other.Bottom && other.Top < Bottom;
+
     /// <param name="file">The image's name in the message.</param>
     public void CheckInside(Image image, string file)
     {

@@ -21,10 +21,11 @@ static class Help
             """,
             "pngcli pixels Sheet.png --box 0,0,32,48 > head.txt"),
         new("draw",
-            "Turn a sprite or a character grid into a PNG",
-            "pngcli draw <art.sprite | grid.txt> <out.png>",
+            "Turn a sprite, a sheet or a character grid into a PNG",
+            "pngcli draw <art.sprite | art.sheet | grid.txt> <out.png>",
             """
             A .sprite file is drawn with the layers that aren't hidden; "pngcli sprite --help" describes it.
+            A .sheet file is drawn with every sprite in it; "pngcli cut --help" describes it.
             Any other file is a grid. It reads what "pngcli pixels" prints, or a grid written by hand:
 
               .AA.
@@ -69,7 +70,7 @@ static class Help
             All layers share the colors. "." is transparent, and any other character without a space can be a color, written RRGGBB
             or RRGGBBAA; what follows it on the line is ignored, so it can be a name. Recolor by changing the color, move by changing
             the position, and add, delete or reorder whole layers. No command changes a character's meaning later.
-            Every command that reads a PNG reads a .sprite too, and "draw" writes it as a PNG.
+            Every command that reads a PNG reads a .sprite or a .sheet too, and "draw" writes it as a PNG.
             A row of another width, a character without a color, a layer name used twice and visible pixels outside the size are
             refused with their line number. So is a picture with more than 93 colors; keep that one as a PNG.
             <out.sprite> must not exist yet.
@@ -90,6 +91,31 @@ static class Help
             Prints one line of JSON: layer (the x,y,w,h it takes up) and line (its first line in the file).
             """,
             "pngcli layer head.sprite hat.png hat --at 4,0"),
+        new("cut",
+            "Cut a sheet PNG into .sprite files, and make the .sheet that puts them back together",
+            "pngcli cut <sheet.png> <boxes.txt> <out.sheet>",
+            """
+            <boxes.txt> has a line for each sprite, its name and its box in the sheet:
+
+              player/head 0,0,32,48
+              player/hat 32,0,32,48
+
+            Each becomes a .sprite next to <out.sheet>, or in a folder there when the name has one. A box with more than 93 colors
+            becomes a .png instead. A name can be used again for a box with the same pixels, which are then stored once. Boxes that
+            overlap or reach outside the image, and files that already exist, are refused, and nothing is written.
+            The .sheet is a text file to edit, with files relative to it. Moving a sprite changes one line:
+
+              size 1024,1024
+
+              player/head.sprite at 0,0
+              player/hat.sprite at 32,0
+
+            "pngcli draw" writes it as one PNG. It can list .png files too, and the same file more than once. Sprites that overlap,
+            transparent parts included, or reach past the edge are refused with their line number.
+            Prints one line of JSON: placed (boxes), sprites and pngs (files written), outsidePixels and outsideBounds (visible pixels
+            that are in no box and so are missing from the .sheet), and hiddenColorPixels (as in "sprite").
+            """,
+            "pngcli cut Sheet.png boxes.txt art/Sheet.sheet"),
         new("place",
             "Paste a PNG into a sheet, at a position or in the first free spot, and print where",
             "pngcli place <sheet.png> <image.png> <out.png> [--at x,y]",
@@ -116,7 +142,7 @@ static class Help
             "pngcli preview <out.png> --view \"<title>=<image>[ + <image>]...\"... [--zoom <n>]",
             """
             For looking at only; never use the picture as game art. Gray squares show through where a view is transparent.
-            --view <title>=<image>   Repeatable. An image is a file, a PNG or a .sprite, optionally followed by the box of it to show and where that
+            --view <title>=<image>   Repeatable. An image is a file, a PNG, .sprite or .sheet, optionally followed by the box of it to show and where that
                                      goes: Sheet.png:x,y,w,h@x,y. Without a box it is the whole file, and without a position it
                                      goes at 0,0. Further images after " + " are blended on top, so list what is behind first. A
                                      position can be negative, such as a hat's that sticks out above the head.
@@ -147,6 +173,7 @@ static class Help
             {list}
 
             Art to keep working on: make a .sprite with "sprite" and "layer", edit its text, "preview" it and look, then "draw" the PNG.
+            A whole sprite sheet: "cut" it into sprites once, edit those, and "draw" the .sheet.
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             """.ReplaceLineEndings("\n");
     }

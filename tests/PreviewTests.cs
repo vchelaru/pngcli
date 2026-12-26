@@ -97,9 +97,9 @@ public class PreviewTests
     [Theory]
     [InlineData("IMAGE", "expected --view \"<title>=<image>\"")]
     [InlineData("=IMAGE", "expected --view \"<title>=<image>\"")]
-    [InlineData("A=", "expected a .png or .sprite file: \"\"")]
-    [InlineData("A=IMAGE + ", "expected a .png or .sprite file: \"\"")]
-    [InlineData("A=IMAGE + hat", "expected a .png or .sprite file: \"hat\"")]
+    [InlineData("A=", "expected a .png, .sprite or .sheet file: \"\"")]
+    [InlineData("A=IMAGE + ", "expected a .png, .sprite or .sheet file: \"\"")]
+    [InlineData("A=IMAGE + hat", "expected a .png, .sprite or .sheet file: \"hat\"")]
     [InlineData("A=no.png", "file not found: no.png")]
     [InlineData("A=IMAGE:0,0,1", "expected x,y,w,h in whole pixels, with w and h above 0: 0,0,1")]
     [InlineData("A=IMAGE@4", "expected x,y in whole pixels: 4")]
@@ -158,7 +158,7 @@ public class OutputTests
         Refusal.Contains("folder not found: ", "draw", WriteText("A\ncolors:\nA FF0000"), Path.Combine(NewPath(""), "out.png"));
 
     [Fact]
-    public void DrawingAPngIsRefused() => Refusal.Contains("is a PNG; draw takes a sprite or a grid", "draw", WritePng(1, Red), NewPath());
+    public void DrawingAPngIsRefused() => Refusal.Contains("is a PNG; draw takes a sprite, a sheet or a grid", "draw", WritePng(1, Red), NewPath());
 
     [Fact]
     public void AnImageBiggerThanTheSheetIsRefused() =>
