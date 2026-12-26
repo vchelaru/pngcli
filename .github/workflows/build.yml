@@ -61,6 +61,11 @@ jobs:
           check/pngcli.exe cut check/drawn.png check/boxes.txt check/all.sheet
           $result = check/pngcli.exe diff check/drawn.png check/all.sheet
           if ($result -ne '{"different":0,"bounds":null}') { throw "cutting changed pixels: $result" }
+          '{"coordinateType":"Pixel","animationChains":[{"name":"Walk","frames":[{"textureName":"drawn.png","rightCoordinate":2,"bottomCoordinate":2}]}]}' | Set-Content check/walk.achj
+          '<AnimationChainArraySave><CoordinateType>Pixel</CoordinateType><AnimationChain><Name>Walk</Name><Frame><TextureName>drawn.png</TextureName><RightCoordinate>2</RightCoordinate><BottomCoordinate>2</BottomCoordinate></Frame></AnimationChain></AnimationChainArraySave>' | Set-Content check/walk.achx
+          check/pngcli.exe follow check/hat.frames check/drawn.png:1,1,1,1 check/walk.achj check/walk.achx --at 0,1
+          check/pngcli.exe draw check/hat.frames check/hats.png --cells
+          check/pngcli.exe preview check/frames.png --frames check/hat.frames
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"
 
       - uses: actions/upload-artifact@v4

@@ -1,6 +1,6 @@
 ---
 name: pngcli
-description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite and .sheet files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another."
+description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation."
 ---
 
 # pngcli
@@ -16,10 +16,11 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 - **Give each part its own color characters**, even for a color another part has. Two characters may share a color, and only then can one part be recolored alone. The other commands reuse a character the sprite has; `recolor` gives a part its own, even with `--to` set to the color it has now.
 - **To work on one layer, write `art.sprite#hat`** for `pixels`, `diff` and `preview`. `pixels` numbers the rows and columns, so don't count them by hand.
 - **Work in a loop: edit, preview, look.** `preview` before and after in one picture and open that picture. Repeat until it looks right; a grid that reads well can still look wrong.
+- **Draw a part once and let `follow` put it on the rest of the animation.** Then open `preview --frames hat.frames` and look at every frame, those marked CHECK first; it compares pixels, and a back view can match a front view. Fix a frame by changing its line. Don't force the drawing onto a frame that was not placed: draw that direction as its own layer.
 - **For a one-time change to a PNG, use a plain grid:** save `pixels --box` to a file, edit the rows, and `draw` it.
 - **Look at a sprite where it will be used**, such as a hat on the head: `preview` with `+` between the images, back to front.
-- **For a sheet that keeps changing, `cut` it once and edit the sprites**, then `draw` the `.sheet`. Take the boxes from what uses the sheet, such as its animation files, and check `outsidePixels`: art in no box is missing from the new sheet.
-- **To put a sprite into a sheet that is only a PNG**, `place` it with `--at` set to the box's x,y.
+- **For a sheet that keeps changing, `cut` it once and edit the sprites**, then `draw` the `.sheet`. Give `cut` the animation file that uses the sheet. When there is none, `boxes` suggests a list; confirm it by looking, because sprites that touch come out as one. Check `outsidePixels`: art in no box is missing from the new sheet.
+- **To put a sprite into a sheet that is only a PNG**, `place` it with `--at` set to the box's x,y; it takes several at once. `diff --ignore` with the same boxes then shows that nothing else changed.
 - **Check every edit** with `diff --out` against the original, and look at the picture. For a sprite, diff the layers that should not have changed. The bounds show at once when an edit went outside the sprite.
 - **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite`, and in a grid printed from one, they stay.
 - **`place` replaces, transparent pixels included.** A new sprite that is smaller than the old one leaves the old one's edges around it, so keep the box the same size.

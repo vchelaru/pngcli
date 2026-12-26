@@ -129,7 +129,7 @@ partial class Sprite
         return characters;
     }
 
-    static void Blend(Span<byte> below, ReadOnlySpan<byte> pixel)
+    public static void Blend(Span<byte> below, ReadOnlySpan<byte> pixel)
     {
         if (pixel[3] == 255 || below[3] == 0) { pixel.CopyTo(below); return; }
         // Opacities out of 255 * 255.

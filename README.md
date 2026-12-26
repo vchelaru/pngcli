@@ -46,6 +46,22 @@ player/head.sprite at 0,0
 player/hat.sprite at 32,0
 ```
 
+A `.frames` file puts a part that was drawn once, such as the hat, on every frame of an animation. `follow` writes it, with the place in each frame found from how the art moves, and changing a place is one line:
+
+```
+pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
+pngcli preview look.png --frames hat.frames
+```
+
+```
+drawing head.sprite#hat on hero.achj
+
+WalkDown/0 at 0,-6
+WalkDown/1 at 0,-5
+```
+
+The frames come from an `.achj` or `.achx` animation file, which pngcli only reads.
+
 For a quick change to a PNG, `pixels` prints it as one plain grid and `draw` turns the edited grid back.
 
 Run `pngcli --help` for the command list and `pngcli <command> --help` for each command's options and an example. The help (`src/Help.cs`) is the only command reference; keep it current when changing a command.
@@ -55,5 +71,7 @@ Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude:
 ## Known limits
 
 - A sprite or a grid holds up to 93 colors. Art with more is refused; keep it as a PNG.
+- Animation files are read only with Pixel coordinates, not UV.
+- `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it marks CHECK.
 - PNGs with 16 bits per channel are refused.
 - Written PNGs are always 32-bit RGBA, and keep no metadata.

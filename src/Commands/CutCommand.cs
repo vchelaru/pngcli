@@ -14,33 +14,23 @@ static class CutCommand
         if (!SpriteSheet.IsSheet(output)) throw new CliError($"the output must be a {SpriteSheet.Extension}: {output}");
         SpriteCommand.CheckNew(output);
         var image = Image.Read(imageFile);
-        if (!File.Exists(boxFile)) throw new CliError($"file not found: {boxFile}");
 
         var pieces = new Dictionary<string, Piece>(StringComparer.OrdinalIgnoreCase);
-        var boxes = new List<(int Line, string Name, Box Box)>();
-        var lines = File.ReadAllLines(boxFile);
-        for (var i = 0; i < lines.Length; i++)
+        var boxes = new List<(string Where, string Name, Box Box)>();
+        foreach (var (where, name, box) in Animation.FileEnd(boxFile) >= 0 ? ReadFrames(boxFile, imageFile) : ReadBoxes(boxFile))
         {
-            var (line, text) = (i + 1, lines[i].Trim());
-            if (text == "") continue;
-            var space = text.LastIndexOf(' ');
-            if (space < 0) throw Grid.Error(boxFile, line, $"expected \"<name> x,y,w,h\", such as \"head 0,0,32,48\": {text}");
-            var (name, box) = (text[..space].Trim().Replace('\\', '/'), default(Box));
-            try
-            {
-                box = Box.Parse(text[(space + 1)..]);
-                box.CheckInside(image, imageFile);
-            }
-            catch (CliError e) { throw Grid.Error(boxFile, line, e.Message); }
+            if (!box.FitsIn(image)) throw Error($"box {box} is outside the {image.Width}x{image.Height} image {imageFile}");
             // The characters Windows refuses, so a cut sheet works on every system.
             if (name.Split('/').Any(p => p.Trim(' ', '.') == "" || p.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0))
-                throw Grid.Error(boxFile, line, $"\"{name}\" can't be a file name; use a name such as head or player/head");
-            if (boxes.Find(b => b.Box.Overlaps(box)) is { Line: > 0 } other) throw Grid.Error(boxFile, line, $"{name} at {box} overlaps {other.Name} at {other.Box}, on line {other.Line}");
+                throw Error($"\"{name}\" can't be a file name; use a name such as head or player/head");
+            if (boxes.Find(b => b.Box.Overlaps(box)) is { Where: not null } other) throw Error($"{name} at {box} overlaps {other.Name} at {other.Box}, on {other.Where}");
 
             var part = image.Part(box);
             if (!pieces.TryGetValue(name, out var piece)) pieces[name] = new(name, part, Grid.Count(part, part.Whole).Colors.Length > Grid.Characters.Length ? null : Sprite.Create(part, part.Whole));
-            else if (!part.LooksLike(piece.Image)) throw Grid.Error(boxFile, line, $"{name} already is another picture, on line {boxes.First(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Line}; the same name is only for the same pixels");
-            boxes.Add((line, name, box));
+            else if (!part.LooksLike(piece.Image)) throw Error($"{name} already is another picture, on {boxes.First(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Where}; the same name is only for the same pixels");
+            boxes.Add((where, name, box));
+
+            CliError Error(string message) => new($"{boxFile} {where}: {message}");
         }
         if (boxes.Count == 0) throw new CliError($"{boxFile}: no boxes");
 
@@ -62,5 +52,32 @@ static class CutCommand
         var bounds = image.Visible(image.Whole) is { } left ? $"\"{left}\"" : "null";
         var hidden = pieces.Values.Where(p => p.Text != null).Sum(p => Grid.Count(p.Image, p.Image.Whole).Hidden);
         return $$"""{"placed":{{boxes.Count}},"sprites":{{pieces.Values.Count(p => p.Text != null)}},"pngs":{{pieces.Values.Count(p => p.Text == null)}},"outsidePixels":{{outside}},"outsideBounds":{{bounds}},"hiddenColorPixels":{{hidden}}}""";
+    }
+
+    static IEnumerable<(string Where, string Name, Box Box)> ReadBoxes(string file)
+    {
+        if (!File.Exists(file)) throw new CliError($"file not found: {file}");
+        var lines = File.ReadAllLines(file);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var (line, text) = (i + 1, lines[i].Trim());
+            if (text == "") continue;
+            var space = text.LastIndexOf(' ');
+            if (space < 0) throw Grid.Error(file, line, $"expected \"<name> x,y,w,h\", such as \"head 0,0,32,48\": {text}");
+            Box box;
+            try { box = Box.Parse(text[(space + 1)..]); }
+            catch (CliError e) { throw Grid.Error(file, line, e.Message); }
+            yield return ($"line {line}", text[..space].Trim().Replace('\\', '/'), box);
+        }
+    }
+
+    /// <summary>The frames that are on this image. Art that several frames show is cut once, for the first of them.</summary>
+    static IEnumerable<(string Where, string Name, Box Box)> ReadFrames(string text, string imageFile)
+    {
+        var end = Animation.FileEnd(text);
+        var frames = new Animation(text[..end]).Find(text[end..].TrimStart('#'));
+        var here = frames.Where(f => Path.GetFullPath(f.Image).Equals(Path.GetFullPath(imageFile), StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (here.Length == 0) throw new CliError($"none of the frames is on {imageFile}; they are on {string.Join(", ", frames.Select(f => f.Image).Distinct())}");
+        return here.DistinctBy(f => f.Box).Select(f => ($"frame {f.Name}", f.Name, f.Box));
     }
 }

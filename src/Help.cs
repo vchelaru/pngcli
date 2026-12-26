@@ -33,11 +33,14 @@ static class Help
               pngcli pixels head.sprite#hat --box 4,0,24,12
             """),
         new("draw",
-            "Turn a sprite, a sheet or a character grid into a PNG",
-            "pngcli draw <art.sprite | art.sheet | grid.txt> <out.png>",
+            "Turn a sprite, a sheet, a .frames file or a character grid into a PNG",
+            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--cells]",
             """
             A .sprite file is drawn with the layers that aren't hidden; "pngcli sprite --help" describes it.
             A .sheet file is drawn with every sprite in it; "pngcli cut --help" describes it.
+            A .frames file is drawn as the image its frames are on, with the drawing added to each; "pngcli follow --help" describes it.
+            A drawing that sticks out of its frame is refused, because it would land on other art. With --cells, the frames go side by
+            side on a new PNG instead, in equal boxes with room for the drawing, and the new boxes are printed.
             Any other file is a grid. It reads what "pngcli pixels" prints, or a grid written by hand:
 
               .AA.
@@ -53,10 +56,13 @@ static class Help
             A row of another width or a character without a color is refused with its line number, and nothing is written.
             Prints one line of JSON with the picture's width and height.
             """,
-            "pngcli draw head.txt head.png"),
+            """
+            pngcli draw head.txt head.png
+              pngcli draw hat.frames hats.png --cells
+            """),
         new("sprite",
-            "Make a .sprite, a text file with layers to edit and keep in git, from a PNG or a box of it",
-            "pngcli sprite <file.png> <out.sprite> [--box x,y,w,h]",
+            "Make a .sprite, a text file with layers to edit and keep in git, from a PNG, a box of it or an animation frame",
+            "pngcli sprite <file.png | hero.achj#chain/0> <out.sprite> [--box x,y,w,h]",
             """
             The picture becomes one layer, "base", cropped to what is visible, so its position is often not 0,0; the size stays that of
             the picture. From then on, edit the text of the file:
@@ -95,7 +101,10 @@ static class Help
             Prints one line of JSON: width, height, colors, and hiddenColorPixels (fully transparent pixels that hold a color; the
             sprite leaves it out).
             """,
-            "pngcli sprite Sheet.png head.sprite --box 0,0,32,48"),
+            """
+            pngcli sprite Sheet.png head.sprite --box 0,0,32,48
+              pngcli sprite hero.achj#WalkDown/0 head.sprite
+            """),
         new("layer",
             "Add a PNG, or a box of it, to a .sprite as a new layer in front",
             "pngcli layer <file.sprite> <image.png> <name> [--box x,y,w,h] [--at x,y]",
@@ -214,15 +223,36 @@ static class Help
             is unchanged: pngcli diff old.sprite#head new.sprite#head:<before>
             """,
             "pngcli resize head.sprite --top 12 --left 2 --right 2"),
+        new("boxes",
+            "List the frames of an animation, or find the separate sprites in a picture, with the box of each",
+            "pngcli boxes <hero.achj[#chain] | image> [--out <look.png>] [--box x,y,w,h] [--gap <n>]",
+            """
+            An animation is an .achj or .achx file, which is only read. Its frames are hero.achj#WalkDown/0, counted from 0. "#WalkDown"
+            is the whole chain, "#Walk*" every chain that starts so, and no "#" every frame. A command that takes an image takes one
+            frame too: it is the frame's box of the image the animation names. A frame that the game flips is shown as it is in the image.
+            Prints a line for each frame: its name, then its image and box as other commands take them.
+            For a picture, prints "sprite1 x,y,w,h" for each group of visible pixels, row by row. These are guesses: sprites that touch
+            come out as one, and loose parts as several. Look at them with --out, correct and name the lines, and "cut" takes the list.
+            --out <look.png>   Also show each one enlarged, with its name.
+            --box x,y,w,h      Look only in this part of the picture.
+            --gap <n>          Parts with up to this many transparent pixels between their boxes are one sprite. 0 to 64. Default: 0,
+                               which joins only pixels that touch and boxes that overlap.
+            """,
+            """
+            pngcli boxes hero.achj#Walk*
+              pngcli boxes Sheet.png --box 0,0,256,96 --out found.png > boxes.txt
+            """),
         new("cut",
             "Cut a sheet PNG into .sprite files, and make the .sheet that puts them back together",
-            "pngcli cut <sheet.png> <boxes.txt> <out.sheet>",
+            "pngcli cut <sheet.png> <boxes.txt | hero.achj[#chain]> <out.sheet>",
             """
             <boxes.txt> has a line for each sprite, its name and its box in the sheet:
 
               player/head 0,0,32,48
               player/hat 32,0,32,48
 
+            "pngcli boxes" suggests such a list. An animation gives the boxes of its frames on this sheet, with names such as WalkDown/0;
+            a box that several frames show is cut once, for the first of them.
             Each becomes a .sprite next to <out.sheet>, or in a folder there when the name has one. A box with more than 93 colors
             becomes a .png instead. A name can be used again for a box with the same pixels, which are then stored once. Boxes that
             overlap or reach outside the image, and files that already exist, are refused, and nothing is written.
@@ -238,42 +268,89 @@ static class Help
             Prints one line of JSON: placed (boxes), sprites and pngs (files written), outsidePixels and outsideBounds (visible pixels
             that are in no box and so are missing from the .sheet), and hiddenColorPixels (as in "sprite").
             """,
-            "pngcli cut Sheet.png boxes.txt art/Sheet.sheet"),
-        new("place",
-            "Paste a PNG into a sheet, at a position or in the first free spot, and print where",
-            "pngcli place <sheet.png> <image.png> <out.png> [--at x,y]",
             """
-            Writes the sheet with the image's pixels copied over the target area: replaced, not blended, transparent ones included.
+            pngcli cut Sheet.png boxes.txt art/Sheet.sheet
+              pngcli cut Sheet.png hero.achj#Walk* art/Sheet.sheet
+            """),
+        new("follow",
+            "Put one drawing, such as a hat, on every frame of an animation, moving along with the art",
+            "pngcli follow <hat.frames> <drawing> <frames>... [--on <frame>] [--at x,y]",
+            """
+            Compares the art around the drawing in the frame it was made for with every other frame, and writes where the drawing goes
+            in each to a .frames file. When the file exists, adds to it. Draw the hat once, as a layer over one frame, then:
+
+              pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
+
+            <drawing> is an image, layer or box of one. <frames> are as in "boxes", or a box of a picture such as Sheet.png:0,0,32,48.
+            --on <frame>    The frame the drawing was made for; it is listed too. Default: the first of <frames>.
+            --at x,y        Where the drawing's top-left corner goes in that frame; a layer is as big as its sprite. Left out, it is
+                            found from the sprite's layer that is that frame, or 0,0 when both have the same size.
+            Prints a line for each frame. "sure" is at least 98% the same art; look at one with CHECK, because the frame may show another
+            direction. Under 60% it does, or another pose: that frame is not placed, and needs a drawing of its own. If none can be
+            placed, the command fails and writes nothing. The file, to edit, with paths relative to it:
+
+              drawing head.sprite#hat on hero.achj
+
+              WalkDown/0 at 0,-6
+              WalkDown/1 at 0,-5
+
+              drawing head.sprite#hat-left on hero.achj
+
+              WalkLeft/0 at 16,-6
+
+            Change the numbers of a line to move the drawing in that frame, or delete the line. On a picture, a line starts with a box.
+            "pngcli preview look.png --frames hat.frames" shows every frame before and after, and "pngcli draw" makes the PNG.
+            """,
+            """
+            pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown --on hero.achj#IdleDown/0
+              pngcli follow hat.frames head.sprite#hat-left hero.achj#WalkLeft --at 16,-6
+            """),
+        new("place",
+            "Paste images into a sheet, at a position or in the first free spot, and print where",
+            "pngcli place <sheet.png> <image>... <out.png> [--at x,y]...",
+            """
+            An image is a .png, .sprite or .sheet, optionally with a layer of the sprite and a box: art.sprite#hat:x,y,w,h. A .sprite needs no "draw" first.
+            Writes the sheet with each image's pixels copied over the target area: replaced, not blended, transparent ones included.
             <out.png> must be a new path: the PNG is encoded anew, so copy it over the sheet after checking it.
             Without --at, takes the first fully transparent spot at a multiple of 16 pixels, top to bottom, then left to right.
             Transparent is not proof that a spot is unused: an animation may point at blank pixels.
-            --at x,y        Where the image's top-left corner goes.
-            Prints one line of JSON: rect (x,y,w,h) and covered (visible sheet pixels replaced; 0 for a free spot).
+            --at x,y        Where the image's top-left corner goes. For several images, one for each in the same order, or none at all.
+                            Images that would cover each other are refused.
+            Prints one line of JSON for each image: rect (x,y,w,h) and covered (visible sheet pixels replaced; 0 for a free spot).
             """,
-            "pngcli place Sheet.png head.png NewSheet.png --at 0,0"),
+            """
+            pngcli place Sheet.png head.sprite NewSheet.png --at 0,0
+              pngcli place Sheet.png walk0.sprite walk1.sprite NewSheet.png --at 256,0 --at 288,0
+            """),
         new("diff",
             "Count the pixels that differ between two images, layers or boxes of the same size",
-            "pngcli diff <a> <b> [--out <diff.png>]",
+            "pngcli diff <a> <b> [--ignore <x,y,w,h | hero.achj#chain>]... [--out <diff.png>]",
             """
             Each is a .png, .sprite or .sheet, then optionally a layer of the sprite and the box to compare: art.sprite#head:x,y,w,h.
             A layer is a picture as big as its sprite with nothing else in it, hidden or not.
             Fully transparent pixels are the same whatever color they hold. Prints one line of JSON: different (count) and bounds
             (x,y,w,h in <a>, or null when nothing differs).
+            --ignore <boxes>   Repeatable. Don't count what differs here: a box of <a>, frames as in "boxes", or a .frames file for all of its
+                               frames. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
             --out <diff.png>   Also write <a> at a quarter of its opacity, with the pixels that differ in solid magenta.
             """,
             """
             pngcli diff Sheet.png NewSheet.png --out diff.png
               pngcli diff Sheet.png:0,0,32,48 head.sprite#head:2,12,32,48
+              pngcli diff Sheet.png NewSheet.png --ignore hero.achj#WalkDown
             """),
         new("preview",
             "Enlarge images in one titled picture to look at, side by side or on top of each other",
-            "pngcli preview <out.png> --view \"<title>=<image>[ + <image>]...\"... [--zoom <n>]",
+            "pngcli preview <out.png> --view \"<title>=<image>[ + <image>]...\"... | --frames <frames>... [--zoom <n>]",
             """
             For looking at only; never use the picture as game art. Gray squares show through where a view is transparent.
             --view <title>=<image>   Repeatable. An image is a .png, .sprite or .sheet, optionally followed by a layer of the
                                      sprite, the box to show and where that goes: art.sprite#hat:x,y,w,h@x,y. Without a box it is the whole file, and without a position it
                                      goes at 0,0. Further images after " + " are blended on top, so list what is behind first. A
                                      position can be negative, such as a hat's that sticks out above the head.
+                                     hero.achj#WalkDown/0 is one frame of an animation.
+            --frames <frames>        Repeatable, instead of --view. Every frame with its number: hero.achj#WalkDown, or a .frames file
+                                     to see each frame before and after its drawing.
             --zoom <n>               Picture pixels per image pixel. Default: 10, or the most that fits.
             Every view shows the same area, the one that holds all images, so the same pixel is at the same place in each.
             A picture over 2000 pixels wide or high is refused, because it gets shrunk when it is looked at.
@@ -282,6 +359,7 @@ static class Help
             """
             pngcli preview look.png --view "Before=Sheet.png:0,0,32,48" --view "After=head.png"
               pngcli preview look.png --view "Hat=head.png + hat.png@4,-3" --view "Cape behind=cape.png@2,20 + head.png"
+              pngcli preview look.png --frames hat.frames
             """),
     ];
 
@@ -303,6 +381,7 @@ static class Help
             Art to keep working on: make a .sprite with "sprite", add parts with "layer", "shape" or "band", change them with
             "fill", "recolor", "flip", "mirror" and "grow" or edit its text, "preview" it and look, then "draw" the PNG.
             A whole sprite sheet: "cut" it into sprites once, edit those, and "draw" the .sheet.
+            A part on a whole animation: draw it on one frame, "follow" puts it on the others, "preview --frames" shows them all.
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");

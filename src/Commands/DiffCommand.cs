@@ -4,13 +4,23 @@ static class DiffCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("diff", argv, 2, "out");
-        var (first, second) = (Picture.Read(args.Positional[0]), Picture.Read(args.Positional[1]));
+        var args = new Arguments("diff", argv, 2, "out", repeatable: "ignore");
+        var files = new ReadFiles();
+        var (first, second) = (Picture.Read(args.Positional[0], files: files), Picture.Read(args.Positional[1], files: files));
         if (args.Get("out") is { } path) Image.CheckOutput(path, first.File, second.File);
         var (a, b) = (first.Image.Part(first.Box), second.Image.Part(second.Box));
         if (a.Width != b.Width || a.Height != b.Height) throw new CliError($"sizes differ: {a.Width}x{a.Height} and {b.Width}x{b.Height}; to compare a part, put its box after the file, as in {second.File}:x,y,w,h");
 
+        var ignored = new bool[a.Width * a.Height];
+        foreach (var box in args.All("ignore").SelectMany(Ignored))
+        {
+            box.CheckInside(first.Image, first.File);
+            for (var y = Math.Max(box.Top, first.Box.Top); y < Math.Min(box.Bottom, first.Box.Bottom); y++)
+                for (var x = Math.Max(box.Left, first.Box.Left); x < Math.Min(box.Right, first.Box.Right); x++) ignored[(y - first.Box.Top) * a.Width + x - first.Box.Left] = true;
+        }
+
         var picture = new Image(a.Width, a.Height);
+        var ignoredCount = 0;
         var (count, left, top, right, bottom) = (0, a.Width, a.Height, 0, 0);
         for (var y = 0; y < a.Height; y++)
             for (var x = 0; x < a.Width; x++)
@@ -18,7 +28,9 @@ static class DiffCommand
                 var from = a.At(x, y);
                 var to = b.At(x, y);
                 var mark = picture.At(x, y);
-                if (from.SequenceEqual(to) || (from[3] == 0 && to[3] == 0))
+                var same = from.SequenceEqual(to) || (from[3] == 0 && to[3] == 0);
+                if (!same && ignored[y * a.Width + x]) ignoredCount++;
+                if (same || ignored[y * a.Width + x])
                 {
                     from.CopyTo(mark);
                     mark[3] /= 4;
@@ -30,6 +42,11 @@ static class DiffCommand
             }
         if (args.Get("out") is { } output) picture.Write(output);
         var bounds = count == 0 ? "null" : $"\"{new Box(first.Box.Left + left, first.Box.Top + top, right - left, bottom - top)}\"";
-        return $$"""{"different":{{count}},"bounds":{{bounds}}}""";
+        var ignoredPart = args.Get("ignore") == null ? "" : $",\"ignored\":{ignoredCount}";
+        return $$"""{"different":{{count}},"bounds":{{bounds}}{{ignoredPart}}}""";
+
+        IEnumerable<Box> Ignored(string text) => FrameList.IsFrameList(text) ? FrameList.Load(text, files).Entries.Select(e => e.Frame.Picture.Box)
+            : Animation.FileEnd(text) >= 0 ? Frame.Find(text, files).Select(f => f.Picture.Box)
+            : [Box.Parse(text)];
     }
 }

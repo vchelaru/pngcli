@@ -10,7 +10,8 @@ class Arguments
     /// <param name="withValue">The options it takes, separated by spaces. Each has a value.</param>
     /// <param name="repeatable">Those that can be given more than once.</param>
     /// <param name="output">Which positional is the output path, counted from 0. It can be given as --out instead.</param>
-    public Arguments(string command, string[] args, int positionals, string withValue = "", string repeatable = "", int? output = null)
+    /// <param name="more">Whether it takes more positional arguments than that. An output at the end stays the last one.</param>
+    public Arguments(string command, string[] args, int positionals, string withValue = "", string repeatable = "", int? output = null, bool more = false)
     {
         var usage = $"\nUsage: {Help.Find(command)!.Usage}\nRun \"pngcli {command} --help\" for details.";
         for (var i = 0; i < args.Length; i++)
@@ -24,11 +25,11 @@ class Arguments
         }
         if (output is { } index && Get("out") is { } path)
         {
-            if (Positional.Count == positionals) throw new CliError($"the output path was given twice, as {Positional[index]} and as --out {path}; give it once{usage}");
-            if (Positional.Count != positionals - 1) throw new CliError($"expected {positionals - 1} argument(s) next to --out, got {Positional.Count}{usage}");
-            Positional.Insert(index, path);
+            if (Positional.Count == positionals && !more) throw new CliError($"the output path was given twice, as {Positional[index]} and as --out {path}; give it once{usage}");
+            if (Positional.Count < positionals - 1 || (Positional.Count > positionals && !more)) throw new CliError($"expected {positionals - 1} argument(s) next to --out, got {Positional.Count}{usage}");
+            Positional.Insert(more && index == positionals - 1 ? Positional.Count : index, path);
         }
-        if (Positional.Count != positionals) throw new CliError($"expected {positionals} argument(s), got {Positional.Count}{usage}");
+        if (Positional.Count < positionals || (Positional.Count > positionals && !more)) throw new CliError($"expected {positionals}{(more ? " or more" : "")} argument(s), got {Positional.Count}{usage}");
     }
 
     public string? Get(string option) => All(option).FirstOrDefault();

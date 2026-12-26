@@ -17,7 +17,8 @@ class Sheet
     }
 
     /// <summary>Places equal pictures in rows, with the number of columns that makes the sheet's longest side shortest.</summary>
-    public static (int Columns, long Width, long Height) Arrange(int count, long width, long height, int gap) => Enumerable.Range(1, count)
+    /// <param name="group">How many pictures in a row belong together; the number of columns is a multiple of it, and the count has to be too.</param>
+    public static (int Columns, long Width, long Height) Arrange(int count, long width, long height, int gap, int group = 1) => Enumerable.Range(1, count / group).Select(c => c * group)
         .Select(c => (Columns: c, Width: gap + c * (width + gap), Height: gap + (count + c - 1) / c * (height + gap)))
         .MinBy(l => Math.Max(l.Width, l.Height));
 

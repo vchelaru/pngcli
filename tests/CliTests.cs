@@ -13,7 +13,7 @@ public class CliTests
     [Fact]
     public void TheOverviewListsEveryCommandAndEachHasHelp()
     {
-        foreach (var command in new[] { "pixels", "draw", "sprite", "layer", "shape", "band", "fill", "recolor", "flip", "mirror", "grow", "resize", "cut", "place", "diff", "preview" })
+        foreach (var command in new[] { "pixels", "draw", "sprite", "layer", "shape", "band", "fill", "recolor", "flip", "mirror", "grow", "resize", "boxes", "cut", "follow", "place", "diff", "preview" })
         {
             Assert.Contains($"\n  {command} ", Cli.Run());
             Assert.Contains($"Usage: pngcli {command} ", Cli.Run(command, "--help"));
@@ -37,7 +37,7 @@ public class CliTests
     public void AnOptionWithoutItsValue() => Refusal.Contains("--box needs a value", "pixels", "a.png", "--box");
 
     [Fact]
-    public void ARepeatedOption() => Refusal.Contains("--at was given more than once", "place", "a", "b", "c", "--at", "0,0", "--at", "1,1");
+    public void ARepeatedOption() => Refusal.Contains("--at was given more than once", "layer", "a", "b", "c", "--at", "0,0", "--at", "1,1");
 
     [Fact]
     public void AMissingArgument() => Refusal.Contains("expected 2 argument(s), got 1", "diff", "a.png");
