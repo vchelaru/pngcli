@@ -97,8 +97,9 @@ jobs:
           check/pngcli.exe preview check/points.png --frames check/points.frames
           check/pngcli.exe preview check/names.png --frames "Before=check/walk.achj" --frames "After=check/walk2.achj"
           check/pngcli.exe preview check/onion.png --view "A=check/red.sprite" --view "B=check/art.sprite" --onion --columns 1
+          check/pngcli.exe preview check/rows.png --view "A=check/red.sprite" --view new-row --view empty --view "B=check/art.sprite"
           check/pngcli.exe preview check/frames.png --frames check/hat.frames
-          check/pngcli.exe animate check/walk.gif check/art.sprite check/art.sprite --solid 0,0,1,1 --times 0.1,0.2
+          check/pngcli.exe animate check/walk.gif check/art.sprite check/art.sprite --solid 0,0,5,4 --times 0.1,0.2
           check/pngcli.exe animate check/chain.gif check/left.achj#Rest check/left.achj#Left --times 0.1
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"
 

@@ -650,8 +650,9 @@ static class Help
             --solid <part>     Repeatable. A part that may move by whole pixels and has to look the same in every frame, such as a beak: a
                                layer of the first frame, or a box in it as x,y,w,h or beak=x,y,w,h. In a .sprite that has a layer
                                with that name, the layer is checked; anywhere else the part is looked for in the picture. When it grew,
-                               shrank, changed color or is behind something that isn't there in the first frame, the command says in which frame, rows and pixels, marks them in the still and
-                               ends with exit code 2. Both pictures are written all the same.
+                               shrank, changed color or is behind something that isn't there in the first frame, the command says in
+                               which frame, rows and pixels, marks them in the still and ends with exit code 2. Both pictures are
+                               written all the same.
             --covered <part>   The same for a part that something else may be in front of. In a picture without layers, any other color on
                                the part then counts as something in front of it, so use layers to be sure.
             --times <s>,<s>    How long each frame is shown, in seconds: one for all, or one for each. Default: as in the animation
