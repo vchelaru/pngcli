@@ -54,6 +54,10 @@ public class DiffTests
     }
 
     [Fact]
-    public void ADrawingThatChangedInPlaceDidNotMove() => Assert.DoesNotContain("moved",
-        Cli.Run("diff", Drawing, WritePng(5, Red, Red, Blue, Clear, Clear, Red, Red, Blue, Clear, Clear, Blue, Blue, White, Clear, Clear, Clear, Clear, Clear, Clear, Clear)));
+    public void AMoveThatExplainsLessThanHalfIsNotSaid()
+    {
+        // 6 pixels differ, and 4 of them still would after a move to the left.
+        var other = WritePng(5, Red, Blue, Clear, Clear, Clear, Blue, Blue, Clear, Clear, Clear, Blue, Blue, Clear, Clear, Clear, Clear, Clear, Clear, Clear, Clear);
+        Assert.Equal("{\"different\":6,\"bounds\":\"0,0,3,3\"}", Cli.Run("diff", Drawing, other));
+    }
 }
