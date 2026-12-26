@@ -2,9 +2,6 @@ namespace PngCli.Commands;
 
 static class DiffCommand
 {
-    /// <summary>How far a drawing is looked for, and in how many pixels at most: a frame, not a sheet.</summary>
-    const int MaxMove = 16, MaxMovePixels = 256 * 256;
-
     public static string Run(string[] argv)
     {
         var args = new Arguments("diff", argv, 2, "out empty", repeatable: "ignore");
@@ -48,11 +45,7 @@ static class DiffCommand
         if (args.Get("out") is { } output) picture.Write(output);
         var bounds = count == 0 ? "null" : $"\"{new Box(first.Box.Left + left, first.Box.Top + top, right - left, bottom - top)}\"";
         var ignoredPart = args.Get("ignore") == null ? "" : $",\"ignored\":{ignoredCount}";
-        var movedPart = FindMove(a, b, ignored, count) is { } move ? $",\"moved\":\"{move.X},{move.Y}\",\"differentAfterMove\":{move.Different}" : "";
-        // A background covers the drawing's own place, and a move can't bring it along.
-        var hintPart = count > 0 && movedPart == "" && args.Get("empty") == null && a.Width * a.Height <= MaxMovePixels && Empty.Background(a) is { } around && Empty.Background(b) == around
-            ? $",\"hint\":\"if {Grid.Hex(around)} is a background, add --empty {Grid.Hex(around)}\"" : "";
-        return $$"""{"different":{{count}},"bounds":{{bounds}}{{ignoredPart}}{{movedPart}}{{hintPart}}}""";
+        return $$"""{"different":{{count}},"bounds":{{bounds}}{{ignoredPart}}}""";
 
         IEnumerable<Box> Ignored(string text) => FrameList.IsFrameList(text) ? FrameList.Load(text, files).Entries.Select(e => e.Frame.Picture.Box)
             : Animation.FileEnd(text) >= 0 ? Frame.Find(text, files).Select(f => f.Picture.Box)
@@ -60,39 +53,5 @@ static class DiffCommand
             : [Box.Parse(text)];
 
         static bool IsBoxList(string text) => !FrameList.IsFrameList(text) && Animation.FileEnd(text) < 0 && Box.TryParse(text) == null && File.Exists(text);
-    }
-
-    /// <summary>How far the second image is the first one moved, when that explains most of what differs, and how many pixels differ then.</summary>
-    static (int X, int Y, int Different)? FindMove(Image a, Image b, bool[] ignored, int different)
-    {
-        if (different == 0 || a.Width * a.Height > MaxMovePixels) return null;
-        var (from, to) = (a.Colors(), b.Colors());
-        var most = different / 2;
-        (int X, int Y, int Different)? best = null;
-        // Of two moves that explain as much, the shorter one is right.
-        var range = Enumerable.Range(-MaxMove, 2 * MaxMove + 1).ToArray();
-        foreach (var (x, y) in range.SelectMany(y => range.Select(x => (x, y))).Where(m => m != (0, 0)).OrderBy(m => Math.Abs(m.x) + Math.Abs(m.y)))
-            if (Count(x, y, best is { } found ? found.Different - 1 : most) is { } count) best = (x, y, count);
-        return best;
-
-        // Null when there are more than the limit.
-        int? Count(int moveX, int moveY, int limit)
-        {
-            var (count, same) = (0, 0);
-            for (var y = 0; y < a.Height; y++)
-                for (var x = 0; x < a.Width; x++)
-                {
-                    var i = y * a.Width + x;
-                    if (ignored[i]) continue;
-                    // What the move takes out of the picture is lost, and differs too.
-                    if (from[i] != 0 && !a.Whole.Holds(x + moveX, y + moveY)) count++;
-                    var old = a.Whole.Holds(x - moveX, y - moveY) ? from[i - moveY * a.Width - moveX] : 0;
-                    if (old != to[i]) count++;
-                    else if (old != 0) same++;
-                    if (count > limit) return null;
-                }
-            // Otherwise little of the drawing is there again.
-            return same > count ? count : null;
-        }
     }
 }
