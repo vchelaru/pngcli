@@ -32,9 +32,9 @@ static class AnimateCommand
         var (width, height) = (shots[0].Canvas.Width, shots[0].Canvas.Height);
         var background = Backdrop.For(given, shots.Select(s => s.Canvas));
         var steps = shots.Select((s, i) => Compare(shots, i == 0 ? shots.Length - 1 : i - 1, i)).ToArray();
-        var parts = args.All("solid").Select(p => Part(p, false, shots[0])).Concat(args.All("covered").Select(p => Part(p, true, shots[0]))).ToArray();
-        if (parts.GroupBy(p => p.Name).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new CliError($"the part {twice.Key} was given twice");
-        var places = parts.Select(p => shots.Select((s, i) => i == 0 ? Find(p, s) with { Doubt = Doubt.None } : Find(p, s)).ToArray()).ToArray();
+        var parts = args.All("solid").Select(p => Part(p, false, shots)).Concat(args.All("covered").Select(p => Part(p, true, shots))).ToArray();
+        if (parts.GroupBy(p => p.Name).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new CliError($"the layer {twice.Key} was given twice");
+        var places = parts.Select(p => shots.Select(s => Find(p, s)).ToArray()).ToArray();
 
         var title = args.Get("title") is { } text ? text : "";
         var scale = args.Get("scale") is { } scaleText ? int.TryParse(scaleText, NumberStyles.None, CultureInfo.InvariantCulture, out var whole) && whole > 0 ? whole : throw new CliError($"--scale must be a whole number above 0: {scaleText}")
@@ -96,21 +96,15 @@ static class AnimateCommand
 
         IEnumerable<string> Report(SolidPart part, PartPlace[] found)
         {
-            yield return $"solid {part.Name}, moved by x,y: {string.Join(" | ", found.Select((p, i) => $"{i}: {(p.IsThere ? $"{p.X},{p.Y}" : "NOT FOUND")}{(p.Wrong.Length > 0 ? " CHANGED" : "")}{(p.Doubt is not (Doubt.None or Doubt.Far) ? " UNSURE" : "")}{(p.Covered.Length > 0 ? $" ({p.Covered.Length} covered)" : "")}"))}";
-            const string layerShowsIt = "a layer with the same name in every frame shows it";
+            yield return $"solid {part.Name}, moved by x,y: {string.Join(" | ", found.Select((p, i) => $"{i}: {(p.IsThere ? $"{p.X},{p.Y}" : "NOT FOUND")}{(p.Wrong.Length > 0 ? " CHANGED" : "")}{(p.Covered.Length > 0 ? $" ({p.Covered.Length} covered)" : "")}"))}";
             for (var i = 0; i < found.Length; i++)
             {
                 var (place, shot) = (found[i], shots[i]);
                 var where = $"  frame {i}, {NameOf(shot.Frame)}:";
-                if (place.IsThere ? place.Doubt == Doubt.Fewer : place.Copies < part.Copies && part.Copies > 1)
-                {
-                    isWrong = true;
-                    if (part.Copies > 1) yield return $"{where} {part.Copies} places looked like {part.Name} in the first frame, and here {place.Copies}, so it or another one changed; {layerShowsIt}";
-                }
                 if (!place.IsThere)
                 {
                     isWrong = true;
-                    yield return $"{where} {part.Name} is not there as it was";
+                    yield return $"{where} nothing is visible of {part.Name}";
                     continue;
                 }
                 if (place.Wrong.Length > 0)
@@ -132,25 +126,16 @@ static class AnimateCommand
                     isWrong = true;
                     yield return $"{where} {Pixels(place.Uncovered.Length)} of {part.Name} {(place.Uncovered.Length == 1 ? "is" : "are")} behind a layer in the first frame and not here, at x,y {Points(place.Uncovered, shot)}";
                 }
-                if (place.Doubt == Doubt.Hidden) yield return $"{where} note: less than half of {part.Name} can be seen, so its place is a guess; {layerShowsIt}";
-                if (place.Doubt == Doubt.Which) yield return $"{where} note: {place.Copies} place{(place.Copies == 1 ? " looks" : "s look")} like {part.Name}, {part.Copies} in the first frame, and it isn't clear which is it; {layerShowsIt}";
-                if (place.Doubt == Doubt.Far)
-                    yield return $"{where} note: {part.Name} is {SolidPart.Distance((place.X, place.Y), (found[i - 1].X, found[i - 1].Y))} pixels from where it was in the frame before, so it may be something else that looks like it; {layerShowsIt}";
             }
-            if (!part.MayBeCovered && found.Zip(shots).Any(p => !p.First.IsThere || p.First.Covered.Length + p.First.Uncovered.Length > 0 || (LayerOf(part, p.Second) == null && p.First.Wrong.Any(w => w.Is != 0 && w.Was != 0)))) yield return "  if something else is meant to be in front of it, use --covered in place of --solid";
-            if (shots.Any(s => LayerOf(part, s) == null) && part.SharedColors is { Length: > 0 } shared)
-                yield return $"  note: in the first frame, {string.Join(", ", shared.Select(Grid.Hex))} {(shared.Length == 1 ? "is" : "are")} also next to {part.Name}, so growing in {(shared.Length == 1 ? "that color" : "those colors")} can't be seen; a layer in every frame shows it";
+            if (!part.MayBeCovered && found.Any(p => p.Covered.Length + p.Uncovered.Length > 0)) yield return "  if something else is meant to be in front of it, use --covered in place of --solid";
         }
 
         PartPlace Find(SolidPart part, Shot shot)
         {
-            if (LayerOf(part, shot) is not { } layer) return part.Find(shot.Canvas, null, null);
-            var sprite = shot.Sprite!;
-            return part.Find(shot.Canvas, OnCanvas(layer.Hidden ? [] : [layer], shot), OnCanvas([.. sprite.Layers.Skip(sprite.Layers.IndexOf(layer) + 1).Where(l => !l.Hidden)], shot));
+            var layers = shot.Sprite!.Layers;
+            var layer = layers.FindIndex(l => l.Name == part.Name);
+            return part.Find(OnCanvas(layers[layer].Hidden ? [] : [layers[layer]], shot), OnCanvas([.. layers.Skip(layer + 1).Where(l => !l.Hidden)], shot));
         }
-
-        // A box has no layer, also when its name is that of one.
-        SpriteLayer? LayerOf(SolidPart part, Shot shot) => part.IsLayer ? shot.Sprite?.Layers.Find(l => l.Name == part.Name) : null;
 
         static string Points((int X, int Y)[] pixels, Shot shot) => string.Join(" ", pixels.OrderBy(p => p.Y).ThenBy(p => p.X).Select(p => $"{p.X - shot.Corner.X},{p.Y - shot.Corner.Y}"));
         static string Name(uint color) => color == 0 ? "empty" : Grid.Hex(color);
@@ -218,23 +203,18 @@ static class AnimateCommand
         return new(from, to, [.. Enumerable.Range(0, after.Length).Where(i => before[i] != after[i]).Select(i => (i % width, i / width, before[i] == 0 ? Came : after[i] == 0 ? Gone : Recolored))]);
     }
 
-    /// <param name="text">A layer of the first frame, or a box in it, maybe with a name before it.</param>
-    static SolidPart Part(string text, bool mayBeCovered, Shot first)
+    /// <param name="name">A layer that every frame has.</param>
+    static SolidPart Part(string name, bool mayBeCovered, Shot[] shots)
     {
         var option = mayBeCovered ? "--covered" : "--solid";
-        var equals = text.IndexOf('=');
-        if (Box.TryParse(text[(equals + 1)..]) is { } box)
+        for (var i = 0; i < shots.Length; i++)
         {
-            var name = equals > 0 ? text[..equals].Trim() : text;
-            var part = new Image(first.Canvas.Width, first.Canvas.Height);
-            for (var y = 0; y < part.Height; y++)
-                for (var x = 0; x < part.Width; x++) if (box.Holds(x - first.Corner.X, y - first.Corner.Y)) first.Canvas.At(x, y).CopyTo(part.At(x, y));
-            return new(name, mayBeCovered, false, part.Visible(part.Whole) != null ? part : throw new CliError($"nothing is visible in {option} {text} of the first frame, {NameOf(first.Frame)}"), first.Canvas);
+            var frame = $"frame {i}, {NameOf(shots[i].Frame)},";
+            if (shots[i].Sprite is not { } sprite) throw new CliError($"{option} {name} is for a layer, and {frame} is not a whole {Sprite.Extension} file and has none");
+            if (!sprite.Layers.Exists(l => l.Name == name)) throw new CliError($"{option} {name} needs a layer with that name in every frame, and {frame} has only {sprite.LayerNames}");
         }
-        if (equals >= 0) throw new CliError($"expected {option} <layer>, x,y,w,h or <name>=x,y,w,h: {text}");
-        if (first.Sprite == null) throw new CliError($"{option} {text}: the first frame, {NameOf(first.Frame)}, is not a whole {Sprite.Extension} file and has no layers; give a box in it, such as {option} {text}=x,y,w,h");
-        var layer = first.Sprite.Layer(text);
-        return new(text, mayBeCovered, true, !layer.Hidden && OnCanvas([layer], first) is var image && image.Visible(image.Whole) != null ? image : throw new CliError($"nothing is visible of layer \"{text}\" in the first frame, {NameOf(first.Frame)}"), first.Canvas);
+        var layer = shots[0].Sprite!.Layer(name);
+        return new(name, mayBeCovered, !layer.Hidden && OnCanvas([layer], shots[0]) is var image && image.Visible(image.Whole) != null ? image : throw new CliError($"nothing is visible of layer \"{name}\" in the first frame, {NameOf(shots[0].Frame)}"));
     }
 
     static int FloorHeight(int scale) => Math.Max(1, scale / 4);
@@ -259,7 +239,7 @@ static class AnimateCommand
         {
             [$"{i} {s.Frame.Label}", $"{Seconds(s.Seconds)} s"],
             [$"{steps[i].From}>{i}: {steps[i].Changes.Count} px"],
-            [.. parts.Select((p, n) => places[n][i] is var place && !place.IsThere ? $"{p.Name} NOT FOUND" : $"{p.Name} {place.X},{place.Y}{(IsBad(p, place) ? " WRONG" : place.Doubt == Doubt.None ? "" : " UNSURE")}")],
+            [.. parts.Select((p, n) => places[n][i] is var place && !place.IsThere ? $"{p.Name} NOT FOUND" : $"{p.Name} {place.X},{place.Y}{(IsBad(p, place) ? " WRONG" : "")}")],
         })];
         var rows = parts.Length == 0 ? 2 : 3;
         // Everything is made bigger until the sheet is full, but never more than the GIF.
