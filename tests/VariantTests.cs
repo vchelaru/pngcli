@@ -152,6 +152,17 @@ public class VariantTests
         Assert.Equal(made, File.ReadAllText(In(folder, "b.achj")));
     }
 
+    [Fact]
+    public void ASpriteTakesSeveralMaps()
+    {
+        var path = WriteText("size 2,1\ncolors:\nA FF0000\nB 0000FF\n\nlayer a at 0,0\nAB\n", ".sprite");
+        Assert.Equal($"{path}: 2 color(s) changed", Cli.Run("recolor", path, "--map", "FF0000=404040", "--map", "0000FF=F0F0F0"));
+        var output = NewPath();
+        Cli.Run("draw", path, output);
+        Assert.Equal([0x404040FFu, 0xF0F0F0FFu], PixelsOf(output));
+        Refusal.Contains("--map has 404040 twice", "recolor", path, "--map", "404040=FF0000", "--map", "404040=0000FF");
+    }
+
     // Frames as the game shows them
 
     /// <summary>A 3x2 picture that is different however it is turned, as rows of letters.</summary>

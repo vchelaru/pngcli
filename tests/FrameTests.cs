@@ -215,6 +215,17 @@ public class FrameTests
         Assert.Equal("frame corner at 0,0 of each box\nWalk/0 0,0,8,8", Cli.Run("draw", Frames(Folder(), "# mine\n" + OnHero + "Walk/0 at 0,-1\n# Walk/1 at 0,-1\n"), NewPath(), "--cells"));
 
     [Fact]
+    public void ALayerNamedAfterAFrameCanBeADrawing()
+    {
+        var (folder, output) = (Folder(), NewPath());
+        File.WriteAllText(In(folder, "poses.sprite"), "size 8,8\ncolors:\nA 123456\n\nlayer Walk/0 at 0,0\nA\n\nlayer Walk/1 at 3,2\nA\n");
+        Assert.Contains("123456", Cli.Run("pixels", In(folder, "poses.sprite#Walk/1")));
+        // The spaces line up the places of a longer list.
+        Cli.Run("draw", Frames(folder, "drawing poses.sprite#Walk/1 on anim/hero.achj\nWalk/1   at 0,0\n"), output, "--cells");
+        Assert.Equal(2 * 8 + 3, Assert.Single(PixelsOf(output).Index(), p => p.Item == 0x123456FF).Index);
+    }
+
+    [Fact]
     public void DrawingAddsItToTheFramesOnTheSheet()
     {
         var folder = Folder();

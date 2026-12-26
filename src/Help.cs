@@ -97,9 +97,10 @@ static class Help
 
               WalkLeft/0 at 16,-6
 
+            A drawing is an image, or a layer or box of one, such as head.sprite#hat or hats.png:0,0,16,8.
             What follows a place is a name for titles, and a line with "#" in front is left out. "behind" puts the drawing behind the
             character. "around base" is for a .sprite with the character as its layer "base": the layers before it go behind the character and
-            those after it in front, such as a backpack and its strap. The layer itself is not drawn. On a picture, a line starts with a box,
+            those after it in front, such as a backpack and its strap, or a hat and its feather. The layer itself is not drawn. On a picture, a line starts with a box,
             as in "0,0,32,48 at 0,-6".
             Places are on the picture as it is on the sheet, and the drawing is mirrored along with the frame. So in a frame that the game
             mirrors, a bigger x moves the drawing to the left. With "in-game", the drawing and its places are as the game shows the frame:
@@ -279,6 +280,7 @@ static class Help
             color, because a character can be another color in the next file, and only changes the color lists:
               pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
             With a layer or a box after a file, only that part changes. --box is a box for all the files.
+            --map can be given several times, such as once for a cape and once for a shield. A color can be in only one of them.
             Prints how many of the colors each file has, and which it lacks. "recolors" prints a map to copy.
 
             With frames, makes another hero from an animation. Frames are as in "boxes":
