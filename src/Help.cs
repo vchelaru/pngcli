@@ -117,7 +117,7 @@ static class Help
             the position, and add, delete or reorder whole layers. No command changes a character's color or takes it away later.
             Two characters can have the same color. "recolor" gives a part its own, to recolor it alone later.
             "resize" changes the size and keeps every layer in its place. "shape" makes a new layer that fits around another. "band", "fill",
-            "recolor", "flip", "mirror" and "grow" change the pixels of a layer, given as art.sprite#hat or art.sprite#hat:x,y,w,h.
+            "recolor", "flip", "mirror", "move" and "grow" change the pixels of a layer, given as art.sprite#hat or art.sprite#hat:x,y,w,h.
             To see or compare one layer, write art.sprite#hat where a command takes an image, as in "pixels", "diff" and "preview".
             Every command that reads a PNG reads a .sprite or a .sheet too, and "draw" writes it as a PNG.
             A row of another width, a character without a color, a layer name used twice and visible pixels right of the size or below it are
@@ -266,6 +266,21 @@ static class Help
             A copy that sticks out of the sprite is refused with the "resize" that makes room.
             """ + "\n" + EditOutput,
             "pngcli mirror head.sprite#helmet:2,0,15,20 right --middle 1"),
+        new("move",
+            "Move part of a layer, a box or some rows of it, by a few pixels",
+            "pngcli move <file.sprite>#<layer>:x,y,w,h --by x,y | <file.sprite>#<layer> --rows <first>-<last> --by x,y",
+            """
+            What is visible in the box or the rows goes that far, over what is there. The place it leaves becomes transparent; "fill" a gap
+            in the drawing. Boxes and rows are counted as "pixels" numbers them.
+            --by x,y                 Pixels to the right and down. Negative numbers go left and up, such as -1,0.
+            --rows <first>-<last>    Whole rows of the layer, such as 4-9, or one, such as 4.
+            To move a whole layer, change its position in the file.
+            A part that would stick out of the sprite is refused with the "resize" that makes room.
+            """ + "\n" + EditOutput,
+            """
+            pngcli move hero.sprite#base --rows 0-11 --by 1,0
+              pngcli move hero.sprite#base:4,20,6,5 --by 0,-1
+            """),
         new("grow",
             "Make a layer or a box of it thicker or thinner on any side, and keep its outline and shading",
             "pngcli grow <file.sprite>#<layer>[:x,y,w,h] [--left <n>] [--top <n>] [--right <n>] [--bottom <n>]",
@@ -375,6 +390,32 @@ static class Help
             """
             pngcli palette new.sprite
               pngcli palette new.sprite --only old.sprite
+            """),
+        new("measure",
+            "Measure how sprites are drawn, such as outline, shading and shape, and compare a new one with others",
+            "pngcli measure <image | all.sheet | folder | hero.achj#chain>... [--against <the same>]... [--empty <colors>] [--dark <n>]",
+            """
+            Prints a row for each sprite. An image can be a box on a sheet, such as Sheet.png:0,0,32,48. Give several at once.
+              at, width, height     The box around everything visible. All the rest is about what is in it.
+              pixels, colors        How many are visible, and how many colors they have.
+              no-outline            How much of the outer edge has no outline: the drawing itself ends there. An edge color is an outline
+                                    when it often has something brighter behind it.
+              dark-inside           Dark pixels inside the shape, that don't touch what is outside: inner lines, eyes, dark areas.
+              straight-left, ...    The longest straight run of the shape as seen from that side.
+              single                Pixels that touch no other pixel of their own color.
+              changes               How often the color changes along a row, on average.
+              outline               Each outline color with its part of the outer edge.
+              colors                Each color with its part of the pixels, most common first.
+            --against <references>  Repeatable. Adds a row with the range of these sprites, and puts a "*" in front of each value outside it. A
+                                    color also gets its range behind it; one that all the references have and the sprite lacks is listed with 0%.
+            --empty <colors>        Background colors to leave out, such as 008000,FF00FF.
+            --dark <n>              The brightness up to which a color is dark, as "palette" prints it. Default: that of the most
+                                    common outline of the references, or without them of the sprites, and a little more.
+            The numbers show what is different, not whether it looks right. For that, look at a "lineup".
+            """,
+            """
+            pngcli measure hero.png Sheet.png:0,0,32,48 Sheet.png:32,0,32,48
+              pngcli measure new.sprite --against art/enemies --against hero.achj#Walk
             """),
         new("recolors",
             "Find the sprites that are the same drawing in other colors, or flipped",
@@ -526,6 +567,8 @@ static class Help
             A layer is a picture as big as its sprite with nothing else in it, hidden or not.
             Fully transparent pixels are the same whatever color they hold. Prints one line of JSON: different (count) and bounds
             (x,y,w,h in <a>, or null when nothing differs).
+            When <b> is mostly <a> moved by up to 16 pixels, adds moved (x,y to the right and down) and differentAfterMove (the pixels that
+            still differ after that). Not looked for in pictures with more pixels than 512x512.
             --ignore <boxes>   Repeatable. Don't count what differs here: a box of <a>, frames as in "boxes", a .frames file for all of its frames,
                                or the list from "boxes" for what its notes left out; its background colors are then used too. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
             --empty <colors>   Treat these colors as transparent in both, to compare a sprite with a sheet that has a background.
@@ -571,6 +614,22 @@ static class Help
               pngcli preview look.png --frames hero.achj#Walk --onion --columns 4
               pngcli preview look.png --frames "Before=hero.achj#Walk*" --frames "New hat=hero2.achj#Walk*"
             """),
+        new("lineup",
+            "Show sprites side by side on one floor line and one background, to see whether they belong together",
+            "pngcli lineup <out.png> <image | all.sheet | folder | hero.achj#chain>... [--zoom <n>,<n>...] [--numbered] [--background <color>] [--empty <colors>]",
+            """
+            For looking at only. Each sprite is cut to what is visible and stands with its lowest pixel on the floor, in the order given.
+            An image can be a box on a sheet, such as Sheet.png:0,0,32,48. Frames are shown as in the game.
+            --zoom <n>,<n>...       Picture pixels per image pixel, with a row of all sprites for each, such as 1,6. Default: 10, or the most that fits.
+            --numbered              Numbers in place of names, for someone who should not know which one is new. The names are only printed.
+            --background <color>    RRGGBB. Default: A0A0A0. Use one from the game.
+            --empty <colors>        Colors of a sheet's background to leave out, such as 008000,FF00FF.
+            A picture over 2000 pixels wide or high is refused, and the message says what fits.
+            Prints one line of JSON: width, height and zoom. With --numbered, then a line with the number and name of each sprite.
+            """,
+            """
+            pngcli lineup look.png Sheet.png:0,0,32,48 new.sprite Sheet.png:32,0,32,48 --zoom 1,6 --numbered
+            """),
     ];
 
     public static CommandHelp? Find(string command) => Commands.FirstOrDefault(c => c.Name == command);
@@ -589,11 +648,12 @@ static class Help
             {list}
 
             Art to keep working on: make a .sprite with "sprite", add parts with "layer", "shape" or "band", change them with
-            "fill", "recolor", "flip", "mirror" and "grow" or edit its text, "preview" it and look, then "draw" the PNG.
+            "fill", "recolor", "flip", "mirror", "move" and "grow" or edit its text, "preview" it and look, then "draw" the PNG.
             A whole sprite sheet: "boxes" finds its sprites, "cut" makes them once, edit those, and "draw" the .sheet.
             A part on a whole animation: draw it on one frame, "follow" puts it on the others, "preview --frames" shows them all,
               and "draw --ops" puts them into the sheet and writes the change to the animation for "aecli edit".
             Another hero from an animation, with other colors: "recolor hero.achx --out hero2.png".
+            A new sprite for existing art: "measure" it --against that art, then look at both in a "lineup".
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");

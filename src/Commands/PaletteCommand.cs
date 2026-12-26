@@ -23,19 +23,7 @@ static class PaletteCommand
             .Prepend($"{(one ? "" : r.Name + ": ")}{r.Others.Length} of {r.Colors.Length} colors are not in the palette of {allowed.Count}:"));
         return string.Join('\n', one ? lines : lines.Append($"{results.Count(r => r.Others.Length == 0)} of {pictures.Length} images have only colors of the palette of {allowed.Count}"));
 
-        IEnumerable<(string Name, Picture Picture)> Read(string text)
-        {
-            var found = SpriteSheet.IsSheet(text) ? SpriteSheet.Load(text).Images.Select(i => (i.File, new Picture(i.File, i.Image, i.Image.Whole, [])))
-                : Directory.Exists(text) ? InFolder(text).Select(f => (f, Picture.Read(f, all: true)))
-                : [(text, Picture.Read(text, all: true))];
-            return found.Select(f => (f.Item1, f.Item2 with { Image = Empty.Clear(f.Item2.Image, empty) }));
-        }
-    }
-
-    static IEnumerable<string> InFolder(string folder)
-    {
-        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => Sprite.IsSprite(f) || f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToArray();
-        return files.Length > 0 ? files : throw new CliError($"no {Sprite.Extension} or .png files in {folder}");
+        IEnumerable<(string Name, Picture Picture)> Read(string text) => Picture.ReadAll(text).Select(p => (p.Name, p.Picture with { Image = Empty.Clear(p.Picture.Image, empty) }));
     }
 
     /// <summary>The colors of all of them, the most common first, and how many of them have it.</summary>

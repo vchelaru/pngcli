@@ -36,11 +36,12 @@ class Sheet
             for (var x = 0; x < width; x++) ((x / 8 + y / 8) % 2 == 0 ? LightSquare : DarkSquare).CopyTo(Image.At(left + x, top + y));
     }
 
-    public void Write(string text, int left, int top, int scale)
+    /// <param name="color">White when left out.</param>
+    public void Write(string text, int left, int top, int scale, ReadOnlySpan<byte> color = default)
     {
         for (var y = 0; y < PixelFont.Height; y++)
             for (var x = 0; x < PixelFont.Width(text); x++)
-                if (PixelFont.IsInk(text, x, y)) Fill(left + x * scale, top + y * scale, scale, scale, White);
+                if (PixelFont.IsInk(text, x, y)) Fill(left + x * scale, top + y * scale, scale, scale, color.IsEmpty ? White : color);
     }
 
     /// <summary>A line around a rectangle, just outside it, as far as it is on the sheet.</summary>

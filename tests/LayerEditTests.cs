@@ -95,6 +95,35 @@ public class FlipTests
     public void AnotherDirectionIsRefused() => Edited.Refuses("expected left-right or top-bottom", "flip", Edited.Sprite("K"), "#part", "left");
 }
 
+public class MoveTests
+{
+    [Fact]
+    public void MovesABoxOverWhatIsThereAndLeavesAGap() =>
+        // The box is SQ above an empty pixel, which erases nothing below it, and characters stay.
+        Assert.Equal("layer part at 2,2\nK.TT\nKSTT\nKQTT\nKSTT", Edited.Run("move", Edited.Sprite("KSTT\nKQTT\nK.TT\nKSTT"), "#part:3,2,1,3", "--by", "0,1"));
+
+    [Theory]
+    [InlineData("3-4", "1,0", "layer part at 2,2\nKSK.\n.KTK\n.KQK\nKKK.")]
+    [InlineData("3", "-1,0", "layer part at 1,2\n.KSK\nKTK.\n.KQK\n.KKK")]
+    [InlineData("2", "0,-1", "layer part at 2,1\nKSK\n...\nKTK\nKQK\nKKK")]
+    public void MovesRows(string rows, string by, string expected) => Assert.Equal(expected, Edited.Run("move", Edited.Sprite("KSK\nKTK\nKQK\nKKK"), "#part", "--rows", rows, "--by", by));
+
+    [Fact]
+    public void Refusals()
+    {
+        var path = Edited.Sprite("KST");
+        Edited.Refuses("to move the whole layer, change line 8 of the file to \"layer part at 3,1\"", "move", path, "#part", "--by", "1,-1");
+        Edited.Refuses("--by is needed", "move", path, "#part:2,2,1,1");
+        Edited.Refuses("--by 0,0 moves nothing", "move", path, "#part:2,2,1,1", "--by", "0,0");
+        Edited.Refuses("is further than the 12x12 sprite is big", "move", path, "#part:2,2,1,1", "--by", "13,0");
+        Edited.Refuses("give a box or --rows, not both", "move", path, "#part:2,2,1,1", "--rows", "2", "--by", "1,0");
+        Edited.Refuses("--rows must be the first and last row", "move", path, "#part", "--rows", "4-2", "--by", "1,0");
+        Edited.Refuses("--rows must be the first and last row", "move", path, "#part", "--rows", "2-12", "--by", "1,0");
+        Edited.Refuses("nothing is visible in 0,3,12,1", "move", path, "#part", "--rows", "3", "--by", "1,0");
+        Edited.Refuses("sticks out of the 12x12 sprite; first make room with \"pngcli resize <file> --left 1\"", "move", path, "#part", "--rows", "2", "--by", "-3,0");
+    }
+}
+
 public class MirrorTests
 {
     [Theory]

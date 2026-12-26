@@ -56,6 +56,8 @@ pngcli draw art/Sheet.sheet Rebuilt.png
 pngcli diff Sheet.png Rebuilt.png --ignore boxes.txt
 pngcli recolors art/Sheet.sheet
 pngcli palette new.sprite --only art/hero.sprite
+pngcli measure new.sprite --against art/Sheet.sheet
+pngcli lineup look.png art/hero.sprite new.sprite art/enemy.sprite --zoom 1,6 --numbered
 ```
 
 A `.frames` file puts a part that was drawn once, such as the hat, on every frame of an animation. `follow` writes it, with the place in each frame found from how the art moves, and changing a place is one line:

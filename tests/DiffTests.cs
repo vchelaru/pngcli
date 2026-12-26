@@ -30,4 +30,30 @@ public class DiffTests
 
     [Fact]
     public void AnotherSizeIsRefused() => Refusal.Contains("sizes differ: 2x1 and 1x2", "diff", WritePng(2, Red, Red), WritePng(1, Red, Red));
+
+    // A drawing without symmetry, so that only one move fits.
+    const uint Blue = 0x0000FFFF, White = 0xFFFFFFFF;
+    static readonly string Drawing = WritePng(5, Red, Red, Blue, Clear, Clear, Red, White, Blue, Clear, Clear, Blue, Blue, Blue, Clear, Clear, Clear, Clear, Clear, Clear, Clear);
+
+    [Fact]
+    public void SaysWhenOneIsTheOtherMovedAndHowMuchChangedAfterThat()
+    {
+        // One to the right and one down, with one other pixel.
+        var moved = WritePng(5, Clear, Clear, Clear, Clear, Clear, Clear, Red, Red, Blue, Clear, Clear, Red, White, White, Clear, Clear, Blue, Blue, Blue, Clear);
+        Assert.EndsWith(",\"moved\":\"1,1\",\"differentAfterMove\":1}", Cli.Run("diff", Drawing, moved));
+        Assert.EndsWith(",\"moved\":\"-1,-1\",\"differentAfterMove\":1}", Cli.Run("diff", moved, Drawing));
+    }
+
+    [Fact]
+    public void WhatTheMoveCutsOffDiffersToo()
+    {
+        var cut = WritePng(5, Red, Blue, Clear, Clear, Clear, White, Blue, Clear, Clear, Clear, Blue, Blue, Clear, Clear, Clear, Clear, Clear, Clear, Clear, Clear);
+        Assert.EndsWith(",\"moved\":\"-1,0\",\"differentAfterMove\":3}", Cli.Run("diff", Drawing, cut));
+        // An erased drawing did not move out of the picture.
+        Assert.DoesNotContain("moved", Cli.Run("diff", Drawing, WritePng(5, new uint[20])));
+    }
+
+    [Fact]
+    public void ADrawingThatChangedInPlaceDidNotMove() => Assert.DoesNotContain("moved",
+        Cli.Run("diff", Drawing, WritePng(5, Red, Red, Blue, Clear, Clear, Red, Red, Blue, Clear, Clear, Blue, Blue, White, Clear, Clear, Clear, Clear, Clear, Clear, Clear)));
 }
