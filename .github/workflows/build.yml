@@ -1,0 +1,57 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Native AOT can only build for the system it runs on.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test tests -c Release
+
+      - name: Publish (win-x64, Native AOT)
+        shell: pwsh
+        run: |
+          # The AOT build finds the C++ linker with vswhere.exe, which has to be on the PATH.
+          $env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          dotnet publish src -c Release -r win-x64 -p:PublishAot=true -p:DebugType=none -p:Version=${{ inputs.version || '0.0.0' }} -o publish
+
+      # Runs the exe that ships, unpacked from the zip that ships.
+      - name: Package and check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Compress-Archive -Path publish/pngcli.exe, .claude/skills/pngcli/SKILL.md -DestinationPath pngcli-win-x64.zip
+          Expand-Archive pngcli-win-x64.zip -DestinationPath check
+          "AB.`n.BA`ncolors:`nA 27212A`nB FFFFFF80" | Set-Content check/grid.txt
+          check/pngcli.exe draw check/grid.txt check/drawn.png
+          check/pngcli.exe pixels check/drawn.png > check/printed.txt
+          check/pngcli.exe draw check/printed.txt check/again.png
+          $result = check/pngcli.exe diff check/drawn.png check/again.png
+          if ($result -ne '{"different":0,"bounds":null}') { throw "the round trip changed pixels: $result" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pngcli-win-x64
+          path: pngcli-win-x64.zip
+          if-no-files-found: error
+          retention-days: 7

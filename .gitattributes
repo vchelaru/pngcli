@@ -1,0 +1,5 @@
+# Text is LF in the repo and native when checked out.
+* text=auto
+*.png binary
+
+.claude/skills/**/SKILL.md text eol=lf
