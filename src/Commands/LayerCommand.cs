@@ -12,8 +12,8 @@ static class LayerCommand
         (int X, int Y)? at = args.Get("at") is { } place ? Box.ParsePoint(place) : null;
         if (Picture.IsKnown(imageFile))
         {
-            var picture = Picture.Read(imageFile, args.Get("box"));
-            return Save(file, sprite.WithLayer(name, picture.Image, picture.Box, at?.X ?? 0, at?.Y ?? 0, behind, replaces), name);
+            var picture = Picture.Read(imageFile, args.Get("box"), all: true);
+            return Save(file, sprite.WithLayer(name, picture.Image, picture.Box, (at?.X ?? 0) + picture.Box.Left - picture.Anchor.X, (at?.Y ?? 0) + picture.Box.Top - picture.Anchor.Y, behind, replaces), name);
         }
 
         if (args.Get("box") != null) throw new CliError("--box is for images; a grid is used whole");

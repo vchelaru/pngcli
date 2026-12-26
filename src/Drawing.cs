@@ -34,12 +34,9 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
             var sprite = Sprite.Load(spriteFile);
             var character = sprite.Layers.IndexOf(sprite.Layer(options[Around.Length..]));
             SpriteLayer[] back = [.. sprite.Layers.Take(character).Where(l => !l.Hidden)], front = [.. sprite.Layers.Skip(character + 1).Where(l => !l.Hidden)];
-            var all = sprite.Draw([.. back, .. front]);
-            var area = box == null ? all.Whole : Box.Parse(box);
-            area.CheckInside(all, spriteFile);
-            return new(file, options, new(spriteFile, all, area, []), sprite.Draw(back), sprite.Draw(front));
+            return new(file, options, Picture.Of(spriteFile, sprite, sprite.DrawAll([.. back, .. front]), box), sprite.DrawAll(back), sprite.DrawAll(front));
         }
-        var picture = Picture.Read(path, files: files);
+        var picture = Picture.Read(path, files: files, all: true);
         return options == Behind ? new(file, options, picture, picture.Image, null) : new(file, options, picture, null, picture.Image);
     }
 }

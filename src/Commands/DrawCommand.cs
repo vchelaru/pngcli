@@ -37,7 +37,7 @@ static class DrawCommand
         var update = new SheetUpdate(file, entries, files, newBoxes);
         update.Image.Write(output);
         File.WriteAllText(opsFile, update.Operations(texture ?? output));
-        return update.Report(opsFile);
+        return update.Report(opsFile, texture ?? output);
     }
 
     static string[] Inputs(IEnumerable<FrameList.DrawnFrame> frames) => [.. frames.SelectMany(f => f.Entries).SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.Picture.File })];

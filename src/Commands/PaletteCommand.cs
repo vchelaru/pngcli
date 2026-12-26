@@ -26,8 +26,8 @@ static class PaletteCommand
         IEnumerable<(string Name, Picture Picture)> Read(string text)
         {
             var found = SpriteSheet.IsSheet(text) ? SpriteSheet.Load(text).Images.Select(i => (i.File, new Picture(i.File, i.Image, i.Image.Whole, [])))
-                : Directory.Exists(text) ? InFolder(text).Select(f => (f, Picture.Read(f)))
-                : [(text, Picture.Read(text))];
+                : Directory.Exists(text) ? InFolder(text).Select(f => (f, Picture.Read(f, all: true)))
+                : [(text, Picture.Read(text, all: true))];
             return found.Select(f => (f.Item1, f.Item2 with { Image = Empty.Clear(f.Item2.Image, empty) }));
         }
     }
@@ -48,7 +48,7 @@ static class PaletteCommand
         var at = new List<string>();
         for (var y = picture.Box.Top; y < picture.Box.Bottom; y++)
             for (var x = picture.Box.Left; x < picture.Box.Right; x++)
-                if (Grid.Color(picture.Image.At(x, y)) == color) at.Add($"{x},{y}");
+                if (Grid.Color(picture.Image.At(x, y)) == color) at.Add($"{x - picture.Origin.X},{y - picture.Origin.Y}");
         return string.Join(' ', at.Take(most)) + (at.Count > most ? " ..." : "");
     }
 }

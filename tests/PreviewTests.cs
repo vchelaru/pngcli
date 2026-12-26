@@ -151,7 +151,7 @@ public class PreviewTests
     [InlineData("A=IMAGE@0,0:0,0,1,1", "expected x,y in whole pixels: 0,0:0,0,1,1")]
     [InlineData("A=IMAGE 4,4", ":x,y,w,h, with what follows the file optional")]
     [InlineData("A=IMAGE:0,0,3,1", "box 0,0,3,1 is outside the 2x1 image")]
-    [InlineData("A=IMAGE + IMAGE@2147483647,0", "each view is 2147483649x1 pixels, so show a smaller box, fewer views")]
+    [InlineData("A=IMAGE + IMAGE@2147483647,0", "each view is 2147483649x1 pixels, so show a smaller box or fewer views")]
     public void RefusesABadViewAndWritesNothing(string view, string message)
     {
         var output = NewPath();
@@ -167,7 +167,7 @@ public class PreviewTests
     public void ABadZoomIsRefused(string zoom) => Refusal.Contains("--zoom must be a whole number above 0", "preview", NewPath(), "--view", $"A={WritePng(1, Red)}", "--zoom", zoom);
 
     [Fact]
-    public void ATooBigPictureIsRefused() => Refusal.Contains("the picture would be 2032x1052 at zoom 1000, over the limit of 2000x2000; each view is 2x1 pixels, so show a smaller box, fewer views or a smaller --zoom",
+    public void ATooBigPictureIsRefused() => Refusal.Contains("the picture would be 2032x1052 at zoom 1000, over the limit of 2000x2000; what fits: --columns 1 --zoom 984",
         "preview", NewPath(), "--view", $"A={WritePng(2, Red, Red)}", "--zoom", "1000");
 }
 

@@ -77,6 +77,15 @@ class Image(int width, int height, byte[] pixels)
             Pixels.AsSpan(y * Width * 4, Width * 4).CopyTo(target.Pixels.AsSpan(((top + y) * target.Width + left) * 4));
     }
 
+    /// <summary>A new image, given where each of its pixels comes from.</summary>
+    public Image Mapped(int width, int height, Func<int, int, (int X, int Y)> from)
+    {
+        var image = new Image(width, height);
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++) At(from(x, y).X, from(x, y).Y).CopyTo(image.At(x, y));
+        return image;
+    }
+
     public Image Part(Box box)
     {
         var part = new Image(box.Width, box.Height);

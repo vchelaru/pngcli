@@ -75,13 +75,20 @@ WalkDown/0 at 0,-6
 WalkDown/1 at 0,-5
 ```
 
-The frames come from an `.achj` or `.achx` animation file, which pngcli only reads. A frame can have several drawings, such as a cape with a layer for each pose and a clasp in front of it. A drawing can also go behind the character, or partly behind and partly in front, such as a backpack and its strap: keep the character as a layer between the two, and use `follow --around <layer>`. `repaint` gives every frame the new colors that one frame got, also when skin and clothes share colors. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file.
+The frames come from an `.achj` or `.achx` animation file, which pngcli never changes. A frame can have several drawings, such as a cape with a layer for each pose and a clasp in front of it. A drawing can also go behind the character, or partly behind and partly in front, such as a backpack and its strap: keep the character as a layer between the two, and use `follow --around <layer>`. `repaint` gives every frame the new colors that one frame got, also when skin and clothes share colors. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file.
 
 For a quick change to a PNG, `pixels` prints it as one plain grid and `draw` turns the edited grid back.
 
 Run `pngcli --help` for the command list and `pngcli <command> --help` for each command's options and an example. The help (`src/Help.cs`) is the only command reference; keep it current when changing a command.
 
 Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude: [`.claude/skills/pngcli/SKILL.md`](.claude/skills/pngcli/SKILL.md), which also ships in the release zip.
+
+`recolor` also makes a second hero from an animation: a new sheet with other colors in the boxes of the frames, and a new animation file that shows it. `preview` compares the two frame by frame, as the game shows them:
+
+```
+pngcli recolor hero.achx --map "472D3C=2B5742,5E3643=397B44" --map "A93B3B=A05B53:0,23,16,9" --out hero2.png
+pngcli preview look.png --frames hero.achx --frames hero2.achx
+```
 
 ## Known limits
 

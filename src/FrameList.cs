@@ -11,16 +11,16 @@ partial class FrameList
     /// <summary>In front of a line that is left out, such as a frame that the drawing may not fit.</summary>
     const string Off = "#";
 
-    /// <param name="X">Where the left edge of the drawing's picture goes in the frame.</param>
+    /// <param name="X">Where the anchor of the drawing's picture goes in the frame.</param>
     /// <param name="Label">What to call the frame in a picture.</param>
     public record Entry(int Line, Drawing Drawing, Frame Frame, int X, int Y, string Label)
     {
         /// <summary>The visible part of the drawing, in the frame.</summary>
         public Box Visible { get; } = Drawing.Picture.Image.Visible(Drawing.Picture.Box) is { } box
-            ? box with { Left = box.Left - Drawing.Picture.Box.Left + X, Top = box.Top - Drawing.Picture.Box.Top + Y } : throw new CliError($"nothing is visible in {Drawing.Text}");
+            ? box with { Left = box.Left - Drawing.Picture.Anchor.X + X, Top = box.Top - Drawing.Picture.Anchor.Y + Y } : throw new CliError($"nothing is visible in {Drawing.Text}");
 
         /// <summary>That part in the drawing's image.</summary>
-        public Box Shown => Visible with { Left = Visible.Left - X + Drawing.Picture.Box.Left, Top = Visible.Top - Y + Drawing.Picture.Box.Top };
+        public Box Shown => Visible with { Left = Visible.Left - X + Drawing.Picture.Anchor.X, Top = Visible.Top - Y + Drawing.Picture.Anchor.Y };
 
         /// <summary>Draws the part that goes behind the art, or the one in front of it.</summary>
         /// <param name="left">Where the frame's left edge is in the target.</param>
@@ -73,7 +73,7 @@ partial class FrameList
     private static partial Regex FrameLine { get; }
 
     /// <summary>Whether a drawing already has a line for a frame that is left out.</summary>
-    public bool IsOff(string drawing, Frame frame) => off.Exists(o => o.Frame == frame.Name && IsPath(o.Drawing, drawing) && IsPath(o.Source, frame.Source));
+    public bool IsOff(string drawing, Frame frame) => off.Exists(o => Animation.IsFor(o.Frame, frame.Name) && IsPath(o.Drawing, drawing) && IsPath(o.Source, frame.Source));
 
     /// <summary>The frames that have a drawing.</summary>
     /// <param name="drawing">With its path relative to the current folder.</param>

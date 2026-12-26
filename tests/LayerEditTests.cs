@@ -171,7 +171,7 @@ public class RecolorTests
         var (one, two) = (File.ReadAllText(first), File.ReadAllText(second));
         // Swapping two colors is no problem.
         var printed = Cli.Run("recolor", first, second, "--map", "B82800=F88800,F88800=B82800");
-        Assert.StartsWith($"{first}: 2 color(s) changed\n{second}: 1 color(s) changed, without F88800\nLIGHT TO DARK ORDER CHANGED: with their brightness, F88800 (60) became B82800 (31), B82800 (31) became F88800 (60)", printed);
+        Assert.StartsWith($"{first}: 2 color(s) changed\n{second}: 1 color(s) changed, without F88800\nLIGHT TO DARK ORDER CHANGED in {first}#a: with their brightness, F88800 (60) became B82800 (31), B82800 (31) became F88800 (60)", printed);
         Assert.Equal(one.Replace("B B82800 was", "B F88800 was").Replace("C F88800", "C B82800"), File.ReadAllText(first));
         Assert.Equal(two.Replace("B82800", "F88800"), File.ReadAllText(second));
         // As "recolors" prints it.

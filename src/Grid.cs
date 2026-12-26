@@ -19,7 +19,8 @@ static class Grid
 
     /// <param name="given">Characters that some colors already have in a sprite. The grid uses them, and leaves them alone for other colors while it can.</param>
     /// <param name="under">Art to show where the image is transparent, in characters of its own. A grid read again leaves it out.</param>
-    public static string Print(Image image, Box box, Dictionary<uint, char> given, Image? under = null)
+    /// <param name="origin">The pixel of the image to count from.</param>
+    public static string Print(Image image, Box box, Dictionary<uint, char> given, Image? under = null, (int X, int Y) origin = default)
     {
         var (counts, hidden) = Count(image, box);
         if (counts.Length > Characters.Length)
@@ -38,16 +39,17 @@ static class Grid
             below = belowCounts.Zip(left).ToDictionary(c => c.First.Color, c => c.Second);
         }
 
-        var numberWidth = $"{box.Bottom - 1}".Length;
-        var text = new StringBuilder($"box {box}\n");
+        var shown = box with { Left = box.Left - origin.X, Top = box.Top - origin.Y };
+        var numberWidth = Digits(shown.Top, shown.Bottom);
+        var text = new StringBuilder($"box {shown}\n");
         // Each column's number reads from top to bottom.
-        var digits = $"{box.Right - 1}".Length;
+        var digits = Digits(shown.Left, shown.Right);
         for (var digit = 0; digit < digits; digit++)
             text.Append(ColumnMark.PadLeft(numberWidth)).Append(' ')
-                .Append(string.Concat(Enumerable.Range(box.Left, box.Width).Select(x => $"{x}".PadLeft(digits, '0')[digit]))).Append('\n');
+                .Append(string.Concat(Enumerable.Range(shown.Left, shown.Width).Select(x => (x < 0 ? $"-{$"{-x}".PadLeft(digits - 1, '0')}" : $"{x}".PadLeft(digits, '0'))[digit]))).Append('\n');
         for (var y = box.Top; y < box.Bottom; y++)
         {
-            text.Append($"{y}".PadLeft(numberWidth)).Append(' ');
+            text.Append($"{y - origin.Y}".PadLeft(numberWidth)).Append(' ');
             var row = Row(image, box, y, characters);
             if (under != null) row = string.Concat(row.Zip(Row(under, box, y, below)).Select(p => p.First == Transparent ? p.Second : p.First));
             text.Append(row).Append('\n');
@@ -61,6 +63,8 @@ static class Grid
         }
         if (hidden > 0) text.Append($"\n{Note} {hidden} fully transparent pixels hold a color that can't be seen; the grid leaves it out");
         return text.ToString();
+
+        static int Digits(int first, int end) => Math.Max($"{first}".Length, $"{end - 1}".Length);
     }
 
     /// <summary>The visible colors and their pixel counts, most common first, and the number of transparent pixels that hold a color.</summary>
@@ -137,7 +141,7 @@ static class Grid
         var pixels = words switch
         {
             [var only] => only,
-            [var number, var row] when int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out _) => row,
+            [var number, var row] when int.TryParse(number, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _) => row,
             _ => throw Error(file, line, $"expected a row of pixels, with or without its number in front; a transparent pixel is \"{Transparent}\", not a space"),
         };
         if (rows.Count > 0 && pixels.Length != rows[0].Pixels.Length)

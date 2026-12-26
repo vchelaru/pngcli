@@ -30,7 +30,7 @@ static class FollowCommand
         var known = entries.Find(e => e.Frame.IsSame(on));
         if (known != null && args.Get("at") != null) throw new CliError($"{on.Name} already is on line {known.Line} of {output}; change its place there, and leave out --at");
         var (left, top) = known != null ? (known.X, known.Y) : args.Get("at") is { } at ? Box.ParsePoint(at) : FindPlace(drawingText, drawing, on);
-        var part = visible with { Left = visible.Left - drawing.Box.Left + left, Top = visible.Top - drawing.Box.Top + top };
+        var part = visible with { Left = visible.Left - drawing.Anchor.X + left, Top = visible.Top - drawing.Anchor.Y + top };
         Box? track = args.Get("track") is { } trackText ? Tracked(Box.Parse(trackText), on) : null;
         var art = track != null ? "tracked art" : "art around it";
 
@@ -107,9 +107,9 @@ static class FollowCommand
             var shown = frame.Image.Part(art);
             foreach (var layer in Sprite.Load(drawing.File).Layers)
                 if (layer.Image.Visible(layer.Image.Whole) is { } box && layer.Image.Part(box).LooksLike(shown))
-                    return (art.Left - frame.Box.Left - layer.X - box.Left + drawing.Box.Left, art.Top - frame.Box.Top - layer.Y - box.Top + drawing.Box.Top);
+                    return (art.Left - frame.Box.Left - layer.X - box.Left + drawing.Anchor.X - drawing.Origin.X, art.Top - frame.Box.Top - layer.Y - box.Top + drawing.Anchor.Y - drawing.Origin.Y);
         }
-        if ((drawing.Box.Width, drawing.Box.Height) == (frame.Box.Width, frame.Box.Height)) return (0, 0);
+        if (drawing.Size == (frame.Box.Width, frame.Box.Height)) return (0, 0);
         throw new CliError($"give --at x,y, where the top-left corner of {text} goes in the frame {on.Name}; it is only found when the sprite has that frame as another layer, or when both are the same size");
     }
 }

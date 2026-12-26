@@ -3,7 +3,8 @@ namespace PngCli;
 /// <summary>What changing the pixels of a layer needs from its sprite.</summary>
 partial class Sprite
 {
-    public Box Area => new(0, 0, Width, Height);
+    /// <summary>All of the sprite, from the layer that starts furthest to the left of it and above it.</summary>
+    public Box Area { get; private set; }
 
     public string LayerNames => Layers.Count == 0 ? "none" : string.Join(", ", Layers.Select(l => l.Name));
 
@@ -13,7 +14,7 @@ partial class Sprite
     /// <param name="margin">Pixels of room around the sprite.</param>
     public LayerPixels PixelsOf(SpriteLayer layer, int margin = 0)
     {
-        var pixels = new LayerPixels(Width, Height, margin);
+        var pixels = new LayerPixels(Area, margin);
         foreach (var (row, y) in RowsOf(layer).Select((r, i) => (r, layer.Y + i)))
             for (var x = 0; x < row.Length; x++)
                 if (row[x] != Grid.Transparent) pixels[layer.X + x, y] = row[x];
@@ -23,7 +24,7 @@ partial class Sprite
     /// <summary>Refuses something that sticks out of the sprite, with the "resize" that makes room.</summary>
     public void CheckRoom(string what, Box box)
     {
-        var missing = new[] { ("left", -box.Left), ("top", -box.Top), ("right", box.Right - Width), ("bottom", box.Bottom - Height) }.Where(s => s.Item2 > 0).Select(s => $" --{s.Item1} {s.Item2}").ToArray();
+        var missing = new[] { ("left", box.Left < Area.Left ? -box.Left : 0), ("top", box.Top < Area.Top ? -box.Top : 0), ("right", box.Right - Width), ("bottom", box.Bottom - Height) }.Where(s => s.Item2 > 0).Select(s => $" --{s.Item1} {s.Item2}").ToArray();
         if (missing.Length > 0) throw new CliError($"{what} sticks out of the {Width}x{Height} sprite; first make room with \"pngcli resize <file>{string.Concat(missing)}\", then add the same left and top to every x,y you give");
     }
 
@@ -128,6 +129,11 @@ partial class Sprite
                         if (row[i] != Grid.Transparent) action(layer, layer.X + i, layer.Y + y, row[i]);
         }
     }
+
+    /// <summary>The colors that each layer has in a box.</summary>
+    /// <param name="layerName">Null for every layer.</param>
+    public IEnumerable<(string Layer, IReadOnlySet<uint> Colors)> ColorsOf(string? layerName, Box box) => Layers.Where(l => layerName == null || l.Name == layerName)
+        .Select(l => (l.Name, (IReadOnlySet<uint>)RowsOf(l).SelectMany((r, y) => r.Where((_, x) => box.Holds(l.X + x, l.Y + y))).Select(c => colors[c]).ToHashSet()));
 
     char GivenCharacter(string text) => colors.ContainsKey(text[0]) ? text[0]
         : throw new CliError($"\"{text}\" has no color in the sprite; add it below \"{Grid.ColorsLine}\", or give the color itself as RRGGBB");

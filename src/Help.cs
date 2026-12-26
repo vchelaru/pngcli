@@ -30,7 +30,8 @@ static class Help
             --box x,y,w,h   In pixels from the top-left corner. It must be inside the image. Default: the whole image.
             --over <frame>  Shows a sprite, or a layer that can be new, with another image where it is transparent, to draw against the edges of
                             a character. The other image has characters of its own, marked "under" below "colors:". Save the output, change
-                            it and give it to "layer", which leaves them out.
+                            it and give it to "layer", which leaves them out. --box can start left of the frame or above it, as in --box -4,-2,24,34,
+                            to draw there; those rows and columns have negative numbers.
             --at x,y        For --over: where the sprite's corner goes in the frame, as in "follow". Default: 0,0 when both have the same size.
             """,
             """
@@ -48,8 +49,8 @@ static class Help
             A drawing that sticks out of its frame is refused, because it would land on other art. These two make room for it:
             --ops <ops.json>       For the frames of one animation file. Chains with a drawing that sticks out move to free spots on the
                                    sheet, or to new rows at its bottom, in bigger boxes. Writes the new boxes, and the offsets that
-                                   keep the art where it was, to a file for "aecli edit hero.achj --ops ops.json", which changes the
-                                   animation. Also names the chains that show the same boxes and don't get the drawing.
+                                   keep the art where it was, to a file for "aecli edit", which changes the animation file it is given.
+                                   Prints how to do that on a copy, so that the old one stays. Also names the chains that show the same boxes and don't get the drawing.
             --new-boxes            With --ops, gives every frame a new box, also when the drawing has room in the old one, so that
                                    the old frames stay on the sheet as they are.
             --texture <file.png>   The PNG that the animation will use, if <out.png> gets copied there before running aecli. Default: <out.png>.
@@ -103,7 +104,8 @@ static class Help
               .KRRK.
 
             Layers are drawn in the order of the file, so the last one is in front. A layer's position is where the top-left corner of
-            its rows goes. Its name is one word. " hidden" at the end of its line leaves it out of the picture.
+            its rows goes. It can be negative, such as for the end of a scarf left of the frame it is put on with "follow". "draw" can't make a
+            picture of such a layer and says how to "resize" for it. Its name is one word. " hidden" at the end of its line leaves it out of the picture.
             All layers share the colors. "." is transparent, and any other character without a space can be a color, written RRGGBB
             or RRGGBBAA; what follows it on the line is ignored, so it can be a name. Recolor by changing the color, move by changing
             the position, and add, delete or reorder whole layers. No command changes a character's color or takes it away later.
@@ -112,7 +114,7 @@ static class Help
             "recolor", "flip", "mirror" and "grow" change the pixels of a layer, given as art.sprite#hat or art.sprite#hat:x,y,w,h.
             To see or compare one layer, write art.sprite#hat where a command takes an image, as in "pixels", "diff" and "preview".
             Every command that reads a PNG reads a .sprite or a .sheet too, and "draw" writes it as a PNG.
-            A row of another width, a character without a color, a layer name used twice and visible pixels outside the size are
+            A row of another width, a character without a color, a layer name used twice and visible pixels right of the size or below it are
             refused with their line number. So is a picture with more than 93 colors; keep that one as a PNG.
             <out.sprite> must not exist yet.
             --box x,y,w,h      The part of the PNG to use. Default: the whole image.
@@ -206,15 +208,25 @@ static class Help
               pngcli fill head.sprite#helmet:4,10,6,2 --color .
             """),
         new("recolor",
-            "Replace one color in a layer or a box of it, or several colors in several sprites",
-            "pngcli recolor <file.sprite>#<layer>[:x,y,w,h] --from <color> --to <color> | <file.sprite>[#<layer>][:x,y,w,h]... --map \"<old>=<new>,...\" [--box x,y,w,h]",
+            "Replace one color in a layer or a box of it, or several colors in several sprites or in frames of an animation",
+            "pngcli recolor <file.sprite>#<layer>[:x,y,w,h] --from <color> --to <color> | <file.sprite>[#<layer>][:x,y,w,h]... --map \"<old>=<new>,...\" [--box x,y,w,h]\n       pngcli recolor <hero.achx#frames>... --map \"<old>=<new>,...[:x,y,w,h]\"... --out <new.png> [--replace]",
             """
             With --map, changes these colors in every layer of all the files, or in none of them when something is wrong. It goes by
             color, because a character can be another color in the next file, and only changes the color lists:
               pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
             With a layer or a box after a file, only that part changes. --box is a box for all the files.
-            Prints how many of the colors each file has, and which it lacks. Then says whether darker colors stayed darker, with the
-            brightness of each, as "palette" prints it, when they did not. "recolors" prints a map to copy.
+            Prints how many of the colors each file has, and which it lacks. Then says whether darker colors stayed darker, comparing the
+            colors of one --map in one layer. Where they did not, it names the layer and the brightness of each, as "palette" prints it.
+            Give --map several times for parts with shades of their own, such as a cape and a shield. "recolors" prints a map to copy.
+
+            With frames, makes another hero from an animation. Frames are as in "boxes":
+              pngcli recolor hero.achx#Walk* hero.achx#Idle --map "472D3C=2B5742,5E3643=397B44" --map "A93B3B=A05B53:0,23,16,9" --out hero2.png
+            writes hero2.png, a copy of the sheet with these colors changed in the boxes of these frames, and hero2.achx, a copy of the
+            animation file in which these frames show it. Everything else in the two stays as it is, and so do hero.achx and its sheet.
+            A box behind a map is counted from the corner of each frame on the sheet, and the map is used only there. When two maps have
+            the same color for a pixel, the first one counts, so give the one with the box first.
+            --out <new.png>   The new sheet. The animation file gets the same name, next to it.
+            --replace         Writes over an animation file with that name that has something else in it.
 
             With --from and --to, the part gets a new character, even for a color the sprite has, so that it can be recolored alone
             from then on by changing that color in the file. The layer's name is written behind it. To only prepare for that, give the color it has now as --to.
@@ -226,6 +238,7 @@ static class Help
             pngcli recolor head.sprite#strap --from S --to 8A5A3C
               pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
               pngcli recolor idle.sprite:0,20,32,12 --map "B82800=1860B8"
+              pngcli recolor hero.achx --map "472D3C=2B5742,5E3643=397B44" --out hero2.png
             """),
         new("flip",
             "Flip a layer or a box of it in its place",
@@ -278,7 +291,7 @@ static class Help
             "pngcli boxes <hero.achj[#chain] | image> [--out <look.png>] [--names <old.txt>] [--empty <colors>] [--grid w,h[:x,y,w,h]]... [--box x,y,w,h] [--gap <n>]",
             """
             An animation is an .achj or .achx file, which is only read. Its frames are hero.achj#WalkDown/0, counted from 0. "#WalkDown"
-            is the whole chain, "#Walk*" every chain that starts so, and no "#" every frame. A command that takes an image takes one
+            is the whole chain, "#Walk*" every chain that starts so, "#Walk/0-2" or "#Walk/0,3" some of its frames, and no "#" every frame. A command that takes an image takes one
             frame too: it is the frame's box of the image the animation names. A frame that the game flips is shown as it is in the image.
             Prints a line for each frame: its name, then its image and box as other commands take them.
             For a picture, prints "sprite1 x,y,w,h" for each group of visible pixels, row by row. These are guesses: sprites that touch
@@ -410,10 +423,11 @@ static class Help
 
               WalkLeft/0 at 16,-6
 
+            Places are on the picture as it is on the sheet, so in a frame that the game mirrors, a bigger x moves the drawing to the left.
             Change the numbers of a line to move the drawing in that frame, or delete the line. What follows them is a name for titles. On a
             picture, a line starts with a box.
             For a part with a drawing for each pose, such as a cape, keep the poses as layers of one .sprite, and write the lines yourself when the
-            poses were drawn in place. One line can be for several frames:
+            poses were drawn in place. One line can be for several frames, written Walk*/0, Walk/0-2, Walk/0,3 or Walk/*:
 
               drawing cape.sprite#idle behind on hero.achj
 
@@ -504,15 +518,17 @@ static class Help
                                      position can be negative, such as a hat's that sticks out above the head.
                                      hero.achj#WalkDown/0 is one frame of an animation.
             --frames <frames>        Repeatable, instead of --view. Every frame with its number: hero.achj#WalkDown, or a .frames file
-                                     to see each frame before and after its drawing. A frame that the game mirrors or turns is
-                                     shown as it is on the sheet, and its title says "flipped in game".
+                                     to see each frame before and after its drawing. Frames are shown as in the game, and the
+                                     title says when that is mirrored, upside down or turned. --view shows them as on the sheet.
+                                     Room that is empty in all of them is left out.
+                                     With several files, each file is a column and each frame a row, lined up by the offsets.
             --zoom <n>               Picture pixels per image pixel. Default: 10, or the most that fits.
-            --columns <n>            Views in a row. Default: as many as make the picture nearly square.
+            --columns <n>            Views in a row. Default: as many as make the picture nearly square, or one for each file of --frames.
             --onion                  Shows the view before, or the frame before in the same chain, faintly behind each one, so that jitter
-                                     shows as a rim. The offsets of an animation's frames are not applied.
+                                     shows as a rim. The offsets of an animation's frames are only used to line up several files.
             Every view shows the same area, the one that holds all images. Views are lined up at the bottom of their first image, so a
             character with a hat stands level with one without. Give a first image a position, such as @0,0, to line up at 0,0 instead.
-            A picture over 2000 pixels wide or high is refused, because it gets shrunk when it is looked at.
+            A picture over 2000 pixels wide or high is refused, because it gets shrunk when it is looked at; the message says what fits.
             Prints one line of JSON: width, height, zoom and area (the x,y,w,h each view shows).
             """,
             """
@@ -520,6 +536,7 @@ static class Help
               pngcli preview look.png --view "Hat=head.png + hat.png@4,-3" --view "Cape behind=cape.png@2,20 + head.png"
               pngcli preview look.png --frames hat.frames
               pngcli preview look.png --frames hero.achj#Walk --onion --columns 4
+              pngcli preview look.png --frames hero.achj#Walk* --frames hero2.achj#Walk*
             """),
     ];
 
@@ -543,6 +560,7 @@ static class Help
             A whole sprite sheet: "boxes" finds its sprites, "cut" makes them once, edit those, and "draw" the .sheet.
             A part on a whole animation: draw it on one frame, "follow" puts it on the others, "preview --frames" shows them all,
               and "draw --ops" puts them into the sheet and writes the change to the animation for "aecli edit".
+            Another hero from an animation, with other colors: "recolor hero.achx --out hero2.png".
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");

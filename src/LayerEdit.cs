@@ -26,12 +26,12 @@ class LayerEdit
         if (!canAdd || Sprite.Layers.Exists(l => l.Name == Name)) layer = Sprite.Layer(Name);
         else Sprite.CheckNewName(Name);
         Box = box == null ? null : PngCli.Box.Parse(box);
-        if (Box is { } b && (b.Left < 0 || b.Top < 0 || b.Width > Sprite.Width - b.Left || b.Height > Sprite.Height - b.Top))
+        if (Box is { } b && !Sprite.Area.Holds(b))
             throw new CliError($"box {b} is outside the {Sprite.Width}x{Sprite.Height} sprite {path}");
         (before, Pixels) = (Read(margin), Read(margin));
     }
 
-    LayerPixels Read(int margin) => layer == null ? new(Sprite.Width, Sprite.Height, margin) : Sprite.PixelsOf(layer, margin);
+    LayerPixels Read(int margin) => layer == null ? new(Sprite.Area, margin) : Sprite.PixelsOf(layer, margin);
 
     /// <summary>The box that was asked for, or the one around everything visible in the layer.</summary>
     public Box BoxOrVisible => Box ?? Pixels.Visible(Pixels.Area) ?? throw new CliError($"nothing is visible in layer \"{Name}\"");

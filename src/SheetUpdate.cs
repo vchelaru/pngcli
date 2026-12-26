@@ -142,7 +142,8 @@ class SheetUpdate
     }
 
     /// <summary>What changed, for a person or an agent to read.</summary>
-    public string Report(string opsFile)
+    /// <param name="texture">The PNG that the frames will show.</param>
+    public string Report(string opsFile, string texture)
     {
         var text = new StringBuilder();
         foreach (var change in changes)
@@ -164,7 +165,10 @@ class SheetUpdate
             foreach (var drawing in group.First().With!.Entry.Entries.Select(e => e.Drawing))
                 text.Append($"  pngcli follow {Quote(Short(framesFile))} {Quote(Short(Path.Combine(Path.GetDirectoryName(framesFile) ?? "", drawing.File)))} {string.Join(' ', names.Select(n => Quote($"{Short(animationFile)}#{n}")))} --on {Quote($"{Short(animationFile)}#{group.First().With!.Old.Name}")}{drawing.Options}\n");
         }
-        return text.Append($"Next: aecli edit {Quote(Short(animationFile))} --ops {Quote(Short(opsFile))}").ToString();
+        // aecli writes over the file it is given. The copy stays in the same folder, because that is what the textures are relative to.
+        var copy = Path.Combine(Path.GetDirectoryName(animationFile) ?? "", Path.GetFileNameWithoutExtension(texture) + Path.GetExtension(animationFile));
+        if (SamePath(copy, animationFile)) copy = Path.ChangeExtension(copy, null) + "-new" + Path.GetExtension(copy);
+        return text.Append($"Next, with {Quote(Short(animationFile))} kept as it is:\n  cp {Quote(Short(animationFile))} {Quote(Short(copy))}{(File.Exists(copy) ? "   (it is there already; leave this out to keep other changes in it)" : "")}\n  aecli edit {Quote(Short(copy))} --ops {Quote(Short(opsFile))}").ToString();
 
         static string Quote(string text) => text.Contains(' ') ? $"\"{text}\"" : text;
         // The files next to the .frames file are known by their full path.

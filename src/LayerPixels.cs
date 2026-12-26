@@ -1,12 +1,13 @@
 namespace PngCli;
 
 /// <summary>The characters of one layer at their positions in the sprite, with room around the sprite to draw past its edges.</summary>
-class LayerPixels(int width, int height, int margin)
+/// <param name="sprite">The sprite with its layers, which can start left of it or above.</param>
+class LayerPixels(Box sprite, int margin)
 {
-    readonly char[] characters = NewCharacters(width, height, margin);
+    readonly char[] characters = NewCharacters(sprite.Width, sprite.Height, margin);
 
     /// <summary>Everything in it, room around the sprite included.</summary>
-    public Box Area { get; } = new(-margin, -margin, width + 2 * margin, height + 2 * margin);
+    public Box Area { get; } = new(sprite.Left - margin, sprite.Top - margin, sprite.Width + 2 * margin, sprite.Height + 2 * margin);
 
     static char[] NewCharacters(int width, int height, int margin)
     {

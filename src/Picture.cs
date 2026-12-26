@@ -6,6 +6,32 @@ namespace PngCli;
 /// <param name="Characters">The characters a sprite gives its colors; empty for other files.</param>
 record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Characters)
 {
+    /// <summary>Where 0,0 of the file is in the image. Layers of a sprite can start left of that and above.</summary>
+    public (int X, int Y) Origin { get; init; }
+
+    readonly (int X, int Y)? anchor;
+
+    /// <summary>What goes at the x,y that a command is given for this: the corner of the box, or 0,0 of a file without one.</summary>
+    public (int X, int Y) Anchor { get => anchor ?? (Box.Left, Box.Top); init => anchor = value; }
+
+    /// <summary>The size from there on.</summary>
+    public (int Width, int Height) Size => (Box.Right - Anchor.X, Box.Bottom - Anchor.Y);
+
+    /// <summary>A sprite's layers with everything that starts left of it or above.</summary>
+    /// <param name="box">Counted in the sprite. Null for all of it.</param>
+    public static Picture Of(string file, Sprite sprite, Image image, string? box)
+    {
+        var origin = (X: -sprite.Area.Left, Y: -sprite.Area.Top);
+        var area = image.Whole;
+        if (box != null)
+        {
+            var given = Box.Parse(box);
+            if (!sprite.Area.Holds(given)) given.CheckInside(new(sprite.Width, sprite.Height), file);
+            area = given with { Left = given.Left + origin.X, Top = given.Top + origin.Y };
+        }
+        return new(file, image, area, sprite.Characters()) { Origin = origin, Anchor = box == null ? origin : (area.Left, area.Top) };
+    }
+
     /// <summary>Where the file name ends and "#layer" or ":x,y,w,h" can start, or -1 when there is no known extension.</summary>
     public static int FileEnd(string text)
     {
@@ -50,7 +76,8 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
     /// <param name="text">What Split reads, or an animation, then "#chain/number".</param>
     /// <param name="box">The value of the command's --box, another way to write the box.</param>
     /// <param name="files">Where to keep the file for reading it again. Its image must then not be drawn on.</param>
-    public static Picture Read(string text, string? box = null, ReadFiles? files = null)
+    /// <param name="all">Whether layers of a sprite can start left of it or above. The caller then has to use Anchor and Origin.</param>
+    public static Picture Read(string text, string? box = null, ReadFiles? files = null, bool all = false)
     {
         files ??= new();
         if (Animation.FileEnd(text) is >= 0 and var animation)
@@ -65,6 +92,7 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
         box ??= given;
 
         var sprite = Sprite.IsSprite(file) ? Sprite.Load(file) : null;
+        if (all && sprite != null) return Of(file, sprite, sprite.DrawAll(layer != null ? [sprite.Layer(layer)] : [.. sprite.Layers.Where(l => !l.Hidden)]), box);
         var image = sprite == null ? files.Image(file) : layer == null ? sprite.Draw() : sprite.Draw(sprite.Layer(layer));
         var area = box == null ? image.Whole : Box.Parse(box);
         area.CheckInside(image, file);

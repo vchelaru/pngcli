@@ -78,6 +78,12 @@ jobs:
           check/pngcli.exe repaint check/new.frames check/red.sprite check/walk.achj --mirrored
           check/pngcli.exe pixels check/red.sprite#base --over check/walk.achj#Walk/0 > check/grid.txt
           check/pngcli.exe layer check/red.sprite check/grid.txt base --replace
+          check/pngcli.exe recolor check/walk.achj --map "27212A=102030:0,0,1,1" --out check/walk2.png
+          check/pngcli.exe recolor check/walk.achx --map "27212A=102030" --out check/walk3.png
+          check/pngcli.exe preview check/files.png --frames check/walk.achj --frames check/walk2.achj --frames check/walk3.achx
+          "size 2,2`ncolors:`nA 27212A`nlayer end at -1,0`nAA" | Set-Content check/end.sprite
+          "drawing end.sprite#end on walk.achj`nWalk/0-0 at 0,0" | Set-Content check/end.frames
+          check/pngcli.exe draw check/end.frames check/ends.png --cells
           check/pngcli.exe preview check/onion.png --view "A=check/red.sprite" --view "B=check/art.sprite" --onion --columns 1
           check/pngcli.exe preview check/frames.png --frames check/hat.frames
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"

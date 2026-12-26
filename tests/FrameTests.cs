@@ -67,6 +67,15 @@ public class FrameTests
 
     static string In(string folder, string name) => $"{folder}/{name}";
 
+    /// <summary>A PNG of an image with left and right swapped.</summary>
+    static string Mirrored(string image)
+    {
+        var path = NewPath();
+        Cli.Run("draw", image, path, "--cells");
+        var width = int.Parse(Cli.Run("pixels", image).Split('\n')[0].Split(',')[2]);
+        return WritePng(width, [.. PixelsOf(path).Chunk(width).SelectMany(r => r.Reverse())]);
+    }
+
     static string Follow(string folder, params string[] rest) => Cli.Run(["follow", In(folder, "hat.frames"), In(folder, "head.sprite#hat"), .. rest]);
 
     static string Animation(string text, string extension = ".achj") => WriteText(text, extension);
@@ -202,6 +211,10 @@ public class FrameTests
         Assert.Equal(2, text.Split("Side/0").Length);
         Assert.Contains("\n# Side/0 at ", text);
         Assert.DoesNotContain("Side", Cli.Run("draw", In(folder, "hat.frames"), NewPath(), "--cells"));
+        // The line can be for several frames.
+        File.WriteAllText(In(folder, "hat.frames"), text.Replace("Side/0", "Side/0-0"));
+        Follow(folder, In(folder, "anim/hero.achj#Side"), "--on", In(folder, "anim/hero.achj#Walk/0"));
+        Assert.DoesNotContain("Side/0 at", File.ReadAllText(In(folder, "hat.frames")));
         File.WriteAllText(In(folder, "hat.frames"), text.Replace("# ", ""));
         Assert.Contains("\nSide/0 ", Cli.Run("draw", In(folder, "hat.frames"), NewPath(), "--cells"));
     }
@@ -367,7 +380,7 @@ public class FrameTests
             """{"op":"set-frame-region","frame":"Walk/0","region":"0,16,8,10"}""",
             """{"op":"set-frame-texture","frame":"Walk/1","texture":"../new.png"}""",
             """{"op":"set-frame-region","frame":"Walk/1","region":"16,16,8,10"}"""], ops);
-        Assert.StartsWith("Walk/0 0,0,8,8 -> 0,16,8,10, offset 0,0\nWalk/1 8,0,8,8 -> 16,16,8,10, offset 0,0\nNext: aecli edit ", report);
+        Assert.StartsWith("Walk/0 0,0,8,8 -> 0,16,8,10, offset 0,0\nWalk/1 8,0,8,8 -> 16,16,8,10, offset 0,0\nNext, with ", report);
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "sheet.png"), sheet + ":0,0,32,8"));
         Assert.Equal(before, File.ReadAllText(In(folder, "anim/hero.achj")));
     }
@@ -549,9 +562,8 @@ public class FrameTests
         // The preview is the same picture, enlarged.
         var (frames, byHand) = (NewPath(), NewPath());
         Cli.Run("preview", frames, "--frames", In(folder, "c.frames"), "--zoom", "2");
-        Cli.Run("preview", byHand, "--view", $"A/0 before={In(folder, "sheet.png:0,0,4,4")}", "--view", $"after, at 0,0={output}", "--zoom", "2");
-        // Before and after are side by side in one, and below each other in the other.
-        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", frames + ":186,16,154,28", byHand + ":16,60,154,28"));
+        Cli.Run("preview", byHand, "--view", $"A/0 before={In(folder, "sheet.png:0,0,4,4")}", "--view", $"after, at 0,0={output}", "--zoom", "2", "--columns", "2");
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", frames, byHand));
     }
 
     [Fact]
@@ -638,7 +650,7 @@ public class FrameTests
         var (shown, byHand) = (NewPath(), NewPath());
         Cli.Run("preview", shown, "--frames", frames, "--zoom", "4", "--columns", "2");
         Cli.Run("preview", byHand, "--view", $"WalkRight/1 before={In(folder, "a.achj")}#WalkRight/1", "--view", $"after, 3 drawings={output}:0,0,4,4",
-            "--view", $"WalkLeft/1 before, flipped in game={In(folder, "a.achj")}#WalkLeft/1", "--view", $"after, at 0,0={output}:4,0,4,4", "--view", $"WalkRight/0 before={In(folder, "a.achj")}#WalkRight/0", "--view", $"after, 2 drawings={output}:8,0,4,4", "--zoom", "4", "--columns", "2");
+            "--view", $"WalkLeft/1 before, mirrored={Mirrored(In(folder, "a.achj#WalkLeft/1"))}", "--view", $"after, at 0,0={Mirrored(output + ":4,0,4,4")}", "--view", $"WalkRight/0 before={In(folder, "a.achj")}#WalkRight/0", "--view", $"after, 2 drawings={output}:8,0,4,4", "--zoom", "4", "--columns", "2");
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", shown, byHand));
         Refusal.Contains("line 4: WalkLeft/1 already is on line 3 with this drawing", "draw", Frames(folder, "drawing cape.sprite#one on a.achj\n\nWalk*/1 at 0,0\nWalkLeft/1 at 1,0"), output, "--cells");
     }
@@ -703,13 +715,12 @@ public class FrameTests
         var folder = Roomy($"{Chain("A")}, {Chain("M", more: ", \"flipHorizontal\": true")}");
         var frames = Frames(folder, "drawing hat.sprite on a.achj\nA/0 at 1,0  looking up\nM/0 at 1,0\n");
         Assert.Contains("\nlooking up 0,0,4,4\nM/0 4,0,4,4", Cli.Run("draw", frames, NewPath(), "--cells", "--columns", "2"));
-        var (shown, byHand) = (NewPath(), NewPath());
+        var (shown, byHand, cells) = (NewPath(), NewPath(), NewPath());
         Cli.Run("preview", shown, "--frames", frames);
+        Cli.Run("draw", frames, cells, "--cells", "--columns", "2");
         var (frame, hat) = (In(folder, "a.achj#A/0"), In(folder, "hat.sprite") + "@1,0");
-        Cli.Run("preview", byHand, "--view", $"looking up before={frame}", "--view", $"after, at 1,0={frame} + {hat}", "--view", $"M/0 before, flipped in game={frame}", "--view", $"after, at 1,0={frame} + {hat}");
-        // Two views a row in one, and one in the other.
-        for (var i = 0; i < 4; i++)
-            Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", $"{shown}:{16 + 338 * (i % 2)},{16 + 76 * (i / 2)},322,60", $"{byHand}:16,{16 + 76 * i},322,60"));
+        Cli.Run("preview", byHand, "--view", $"looking up before={frame}", "--view", $"after, at 1,0={frame} + {hat}", "--view", $"M/0 before, mirrored={Mirrored(frame)}", "--view", $"after, at 1,0={Mirrored(cells + ":4,0,4,4")}", "--columns", "2");
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", shown, byHand));
     }
 
     [Fact]
@@ -737,7 +748,7 @@ public class FrameTests
         Assert.Equal(Cli.Run(["preview", byHand, .. views, "--zoom", "25"]), Cli.Run("preview", output, "--frames", frames, "--zoom", "25"));
         Assert.Equal(PixelsOf(byHand), PixelsOf(output));
         // Small views with long titles would go below each other, but a frame and its after stay side by side.
-        Assert.StartsWith("{\"width\":380,", Cli.Run("preview", output, "--frames", frames, "--zoom", "2"));
+        Assert.StartsWith("{\"width\":332,", Cli.Run("preview", output, "--frames", frames, "--zoom", "2"));
     }
 
     [Fact]

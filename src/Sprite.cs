@@ -115,14 +115,18 @@ partial class Sprite
         if (lastColorLine == 0) throw new CliError($"{file}: no \"{Grid.ColorsLine}\" line; the color of each character goes below it");
         CheckRows();
 
+        Area = new(0, 0, Width, Height);
         foreach (var (line, name, x, y, hidden, rows) in pending)
         {
             var image = Grid.Paint(rows, colors, file);
+            if (Math.Min(x, y) < -Image.MaxSide) throw Grid.Error(file, line, $"layer \"{name}\" is too far away from the sprite: {x},{y}");
             for (var row = 0; row < image.Height; row++)
                 for (var column = 0; column < image.Width; column++)
-                    if (image.At(column, row)[3] != 0 && ((long)x + column is var px && (long)y + row is var py) && (px < 0 || py < 0 || px >= Width || py >= Height))
+                    if (image.At(column, row)[3] != 0 && ((long)x + column is var px && (long)y + row is var py) && (px >= Width || py >= Height))
                         throw Grid.Error(file, rows[row].Line, $"pixel {column + 1} of the row is at {px},{py}, outside the {Width}x{Height} sprite; move layer \"{name}\" or make the size on the first line bigger");
             Layers.Add(new(name, x, y, hidden, image, line));
+            // To the left and above there is no size to make bigger without moving every layer, so a part of a frame can just stick out there.
+            if (image.Visible(image.Whole) is { } seen) Area = Box.Around([Area, new(x + seen.Left, y + seen.Top, seen.Width, seen.Height)]);
         }
 
         void CheckRows()
@@ -134,15 +138,23 @@ partial class Sprite
     /// <summary>The layers that aren't hidden, blended back to front.</summary>
     public Image Draw() => Draw([.. Layers.Where(l => !l.Hidden)]);
 
-    /// <summary>Only these layers, on a canvas as big as the sprite.</summary>
+    /// <summary>Only these layers, on a canvas as big as the sprite. Refuses those that start left of it or above.</summary>
     public Image Draw(params SpriteLayer[] layers)
     {
-        var image = new Image(Width, Height);
+        var outside = layers.Where(l => l.Image.Visible(l.Image.Whole) is { } seen && (l.X + seen.Left < 0 || l.Y + seen.Top < 0)).ToArray();
+        if (outside.Length > 0) throw new CliError($"layer \"{outside[0].Name}\" starts at {outside[0].X},{outside[0].Y}, left of the sprite or above it, which only shows on a frame, as in a {FrameList.Extension} file, and in \"preview\" and \"pixels\"; for a picture, first make room with \"pngcli resize <file>{(Area.Left < 0 ? $" --left {-Area.Left}" : "")}{(Area.Top < 0 ? $" --top {-Area.Top}" : "")}\"");
+        return DrawAll(layers) is var all && Area == new Box(0, 0, Width, Height) ? all : all.Part(new(-Area.Left, -Area.Top, Width, Height));
+    }
+
+    /// <summary>Only these layers, on a canvas as big as Area.</summary>
+    public Image DrawAll(params SpriteLayer[] layers)
+    {
+        var image = new Image(Area.Width, Area.Height);
         foreach (var layer in layers)
             for (var y = 0; y < layer.Image.Height; y++)
                 for (var x = 0; x < layer.Image.Width; x++)
                     // Only transparent pixels can be outside, which the constructor checks.
-                    if (layer.Image.At(x, y) is var pixel && pixel[3] != 0) Blend(image.At(layer.X + x, layer.Y + y), pixel);
+                    if (layer.Image.At(x, y) is var pixel && pixel[3] != 0) Blend(image.At(layer.X + x - Area.Left, layer.Y + y - Area.Top), pixel);
         return image;
     }
 
@@ -191,7 +203,7 @@ partial class Sprite
         var replaced = replaces ? Layer(name) : null;
         if (image.Visible(box) is not { } visible) throw new CliError($"nothing is visible in {box} of the image");
         var (left, top) = ((long)x + visible.Left - box.Left, (long)y + visible.Top - box.Top);
-        if (left < 0 || top < 0 || left + visible.Width > Width || top + visible.Height > Height)
+        if (left < -Image.MaxSide || top < -Image.MaxSide || left + visible.Width > Width || top + visible.Height > Height)
             throw new CliError($"the layer's visible pixels would take up {left},{top},{visible.Width},{visible.Height}, outside the {Width}x{Height} sprite; use another --at, or make room with \"pngcli resize\"");
 
         var characters = Characters();
@@ -286,7 +298,7 @@ partial class Sprite
         if (width is < 1 or > Image.MaxSide || height is < 1 or > Image.MaxSide) throw new CliError($"the sprite would be {width}x{height}; each side has to be 1 to {Image.MaxSide}");
         foreach (var layer in Layers)
             if (layer.Image.Visible(layer.Image.Whole) is { } box && new Box(layer.X + box.Left + left, layer.Y + box.Top + top, box.Width, box.Height) is var moved
-                && (moved.Left < 0 || moved.Top < 0 || moved.Right > width || moved.Bottom > height))
+                && ((moved.Left < 0 && left < 0) || (moved.Top < 0 && top < 0) || moved.Right > width || moved.Bottom > height))
                 throw new CliError($"layer \"{layer.Name}\" would be cut off: its visible pixels would take up {moved} of {width}x{height}; take away less, or erase or move those pixels first");
 
         var lines = text.Split('\n');
