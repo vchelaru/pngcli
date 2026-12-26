@@ -16,17 +16,20 @@ static class Cli
         ["recolor"] = RecolorCommand.Run,
         ["flip"] = FlipCommand.Run,
         ["mirror"] = MirrorCommand.Run,
+        ["move"] = MoveCommand.Run,
         ["grow"] = GrowCommand.Run,
         ["resize"] = ResizeCommand.Run,
         ["boxes"] = BoxesCommand.Run,
         ["cut"] = CutCommand.Run,
         ["palette"] = PaletteCommand.Run,
+        ["measure"] = MeasureCommand.Run,
         ["recolors"] = RecolorsCommand.Run,
         ["follow"] = FollowCommand.Run,
         ["repaint"] = RepaintCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,
         ["preview"] = PreviewCommand.Run,
+        ["lineup"] = LineupCommand.Run,
     };
 
     /// <summary>Runs one command and returns what it prints.</summary>

@@ -98,4 +98,28 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
         area.CheckInside(image, file);
         return new(file, image, area, sprite?.Characters() ?? []);
     }
+
+    /// <summary>One picture, all sprites of a sheet file, or all pictures in a folder and its folders.</summary>
+    public static IEnumerable<(string Name, Picture Picture)> ReadAll(string text, ReadFiles? files = null) =>
+        SpriteSheet.IsSheet(text) ? SpriteSheet.Load(text).Images.Select(i => (i.File, new Picture(Path.Combine(Path.GetDirectoryName(text)!, i.File), i.Image, i.Image.Whole, [])))
+            : Directory.Exists(text) ? InFolder(text).Select(f => (f, Read(f, files: files, all: true)))
+            : [(text, Read(text, files: files, all: true))];
+
+    /// <summary>What ReadAll reads, or frames of an animation.</summary>
+    /// <param name="asShown">Whether frames are turned the way the game shows them.</param>
+    public static IEnumerable<(string Name, Picture Picture)> ReadEach(string text, ReadFiles files, bool asShown = false) =>
+        Animation.FileEnd(text) >= 0 ? Frame.Find(text, files).Select(f => (f.Text, asShown ? f.AsShown : f.Picture)) : ReadAll(text, files);
+
+    static string[] InFolder(string folder)
+    {
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(f => Sprite.IsSprite(f) || f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal).ToArray();
+        return files.Length > 0 ? files : throw new CliError($"no {Sprite.Extension} or .png files in {folder}");
+    }
+
+    /// <summary>The names without their folders, or as they are when that would make two the same.</summary>
+    public static string[] ShortNames(string[] names)
+    {
+        string[] shorter = [.. names.Select(n => n[(n[..Math.Max(0, FileEnd(n))].LastIndexOfAny(['/', '\\']) + 1)..])];
+        return shorter.Distinct().Count() == names.Distinct().Count() ? shorter : names;
+    }
 }

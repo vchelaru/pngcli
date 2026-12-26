@@ -5,10 +5,11 @@ namespace PngCli.Commands;
 static class PreviewCommand
 {
     /// <summary>Longest side of a picture. A bigger one gets shrunk when it is looked at, and pixels blur or vanish.</summary>
-    const int MaxSide = 2000;
-    const int DefaultZoom = 10, TextScale = 2, LineHeight = (PixelFont.Height + 1) * TextScale, Gap = 16;
+    public const int MaxSide = 2000;
+    public const int DefaultZoom = 10, TextScale = 2, LineHeight = (PixelFont.Height + 1) * TextScale;
+    const int Gap = 16;
     /// <summary>What a column is at least wide enough for. Longer titles go on in the next line.</summary>
-    const int TitleCharacters = 12;
+    public const int TitleCharacters = 12;
     const double GhostOpacity = 0.4;
     /// <summary>In a table, between the cells and between the parts it is split into.</summary>
     const int CellGap = 8, PartGap = 32;
@@ -161,7 +162,7 @@ static class PreviewCommand
         int? Largest(int from, int? p) => Enumerable.Range(1, Math.Min(from, MaxSide)).Reverse().Where(z => p is { } one ? Fits(z, one) : Parts(z) != null).Select(z => (int?)z).FirstOrDefault();
     }
 
-    static int ParseZoom(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var given) && given > 0 ? given : throw new CliError($"--zoom must be a whole number above 0: {text}");
+    public static int ParseZoom(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var given) && given > 0 ? given : throw new CliError($"--zoom must be a whole number above 0: {text}");
 
     static string Printed(long width, long height, int zoom, Box area) => $$"""{"width":{{width}},"height":{{height}},"zoom":{{zoom}},"area":"{{area}}"}""";
 
@@ -259,7 +260,7 @@ static class PreviewCommand
     }
 
     /// <summary>A title in lines of at most this many characters, broken at spaces where it can be.</summary>
-    static List<string> Wrap(string title, int most)
+    public static List<string> Wrap(string title, int most)
     {
         var lines = new List<string>();
         while (title.Length > most)

@@ -44,6 +44,10 @@ record Empty(uint[] Colors, uint? Around, uint[] Doubtful)
         }
     }
 
+    /// <summary>The one color around everything in a box, when nothing in it is transparent.</summary>
+    /// <param name="part">Only the box.</param>
+    public static uint? Background(Image part) => Suggest(part)?.Around;
+
     /// <summary>A copy with these colors made transparent.</summary>
     public static Image Clear(Image image, uint[] colors)
     {

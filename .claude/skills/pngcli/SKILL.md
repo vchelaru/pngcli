@@ -1,6 +1,6 @@
 ---
 name: pngcli
-description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies."
+description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art, and for matching an existing art style. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies, drawing a sprite that has to look like others."
 ---
 
 # pngcli
@@ -11,7 +11,7 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 
 - **Keep art as a `.sprite`, with a layer for each part that may change on its own**, such as the hat apart from the head. Edit its text, commit it, and `draw` the PNG from it; never make it again from the PNG, which has no layers. `pngcli sprite --help` describes the file.
 - **Start a part that has to fit, such as a helmet, with `shape`**, which makes a layer from the outline of another one. Add `--round 60 --symmetrical left-right` when hair or ears would leave bumps in it. Then draw the details into it. When there is no room, `resize` the sprite first; it keeps every layer in its place.
-- **Draw with commands before typing rows:** `band` for a strap or any line that slopes or curves and is about 4 pixels or wider, `fill`, `mirror` for the other half of a symmetrical part, `flip`, and `grow` to make a part thicker. Type rows for the details that are left.
+- **Draw with commands before typing rows:** `band` for a strap or any line that slopes or curves and is about 4 pixels or wider, `fill`, `mirror` for the other half of a symmetrical part, `flip`, `move` to shift a box or some rows, and `grow` to make a part thicker. Type rows for the details that are left.
 - **After `grow`, look at the boxes it lists as `unsure`.** It picks what to repeat by color only.
 - **Give each part its own color characters**, even for a color another part has. Two characters may share a color, and only then can one part be recolored alone. The other commands reuse a character the sprite has; `recolor` gives a part its own, even with `--to` set to the color it has now.
 - **For a recolored version of an enemy or item, copy its sprites and use `recolor` with all the files and one `--map`.** When it says the light to dark order changed, pick new colors by the brightness that `palette` prints.
@@ -35,3 +35,15 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 - **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite`, and in a grid printed from one, they stay.
 - **`place` replaces, transparent pixels included.** A new sprite that is smaller than the old one leaves the old one's edges around it, so keep the box the same size.
 - **In Git Bash, write paths inside `--view` as `C:/...`.** Git Bash turns `/c/...` into a Windows path only when it starts the argument.
+
+## Matching an existing style
+
+- **Measure the references first**, before drawing: `measure` with several sprites of that style, then the new one with `--against` them. Fix or justify each `*`.
+- **Form gives a new sprite away more than colors and outline do.** Before drawing, enlarge the references with `lineup`, write down their answers to these, and do the same:
+  - What big masses is a figure built from, and how do they join: flowing into each other, or as separate parts?
+  - Which parts do inner lines describe, how long are they, and are there any at all?
+  - Where does shading sit, and what shape do its areas have: patches, bands, dithering, or flat color?
+  - What does a face have, how big is it, and what makes its expression?
+  - How are hands and feet drawn: color, size against the body, and stance?
+- **Then judge in a `lineup --numbered` with real sprites, by an agent that doesn't know which one is new.** Put the new one in a random place, and give the judge only the picture, because the command prints the names. Ask which one doesn't belong and why.
+- **Fix the details the judge named and keep the character.** Simplifying a figure until it no longer reads is worse.
