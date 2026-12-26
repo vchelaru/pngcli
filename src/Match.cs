@@ -13,19 +13,25 @@ readonly record struct Match(int X, int Y, double Same)
     const int Tolerance = 24;
 
     /// <param name="part">Where the part is in the first frame. It can stick out.</param>
-    public static Match Find(Picture first, Box part, Picture second)
+    /// <param name="isExact">Whether only the art in the part counts, and not what is around it.</param>
+    /// <returns>The best match, and the best one at another place.</returns>
+    public static (Match Best, Match Next) Find(Picture first, Box part, Picture second, bool isExact)
     {
-        var margin = Near;
+        var margin = isExact ? 0 : Near;
         // A halo floats further above the head.
-        while (Compare(first, first, Grow(part, margin), 0, 0) == 0 && margin < first.Box.Width + first.Box.Height) margin *= 2;
+        while (!isExact && Compare(first, first, Grow(part, margin), 0, 0) == 0 && margin < first.Box.Width + first.Box.Height) margin *= 2;
         var near = Grow(part, margin);
         var (wider, higher) = (second.Box.Width - first.Box.Width, second.Box.Height - first.Box.Height);
         // Of equal matches the smallest move wins.
-        var best = (from y in Range(higher) from x in Range(wider) orderby Math.Abs(x) + Math.Abs(y) select new Match(x, y, Compare(first, second, near, x, y)))
-            .MaxBy(m => m.Same);
+        var matches = (from y in Range(higher) from x in Range(wider) orderby Math.Abs(x) + Math.Abs(y) select new Match(x, y, Compare(first, second, near, x, y)))
+            .OrderByDescending(m => m.Same).Take(2).ToArray();
+        var (best, next) = (matches[0], matches[1]);
+        if (isExact) return (best, next);
         // Another direction often has nearly the same art next to a hat, and shows a step further away, such as in the face.
-        var wide = Compare(first, second, Grow(part, Math.Max(margin, Math.Max(part.Width, part.Height) / 2)), best.X, best.Y);
-        return best with { Same = Math.Min(best.Same, wide) };
+        var wide = Grow(part, Math.Max(margin, Math.Max(part.Width, part.Height) / 2));
+        return (Lower(best), Lower(next));
+
+        Match Lower(Match match) => match with { Same = Math.Min(match.Same, Compare(first, second, wide, match.X, match.Y)) };
 
         static IEnumerable<int> Range(int bigger) => Enumerable.Range(Math.Min(0, bigger) - Reach, Math.Abs(bigger) + 2 * Reach + 1);
         static Box Grow(Box box, int by) => new(box.Left - by, box.Top - by, box.Width + 2 * by, box.Height + 2 * by);

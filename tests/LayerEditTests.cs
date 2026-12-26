@@ -159,6 +159,52 @@ public class FillTests
 
 public class RecolorTests
 {
+    // The same colors with other characters, and one that only the first has.
+    static (string First, string Second) TwoFiles() => (
+        WriteText("size 2,1\r\ncolors:\r\nB B82800 was B82800\r\nC F88800\r\nD 101010\r\n\r\nlayer a at 0,0\r\nBC\r\n\r\nlayer b at 0,0 hidden\r\nD.\r\n", ".sprite"),
+        WriteText("size 1,1\ncolors:\nC B82800 note\n\nlayer a at 0,0\nC", ".sprite"));
+
+    [Fact]
+    public void AMapChangesTheColorsOfSeveralFilesByColor()
+    {
+        var (first, second) = TwoFiles();
+        var (one, two) = (File.ReadAllText(first), File.ReadAllText(second));
+        // Swapping two colors is no problem.
+        var printed = Cli.Run("recolor", first, second, "--map", "B82800=F88800,F88800=B82800");
+        Assert.StartsWith($"{first}: 2 color(s) changed\n{second}: 1 color(s) changed, without F88800\nLIGHT TO DARK ORDER CHANGED: with their brightness, F88800 (60) became B82800 (31), B82800 (31) became F88800 (60)", printed);
+        Assert.Equal(one.Replace("B B82800 was", "B F88800 was").Replace("C F88800", "C B82800"), File.ReadAllText(first));
+        Assert.Equal(two.Replace("B82800", "F88800"), File.ReadAllText(second));
+        // As "recolors" prints it.
+        Assert.EndsWith("\nlight to dark order kept", Cli.Run("recolor", first, second, "--map", "B82800>202020 F88800>D0D0D0"));
+    }
+
+    [Theory]
+    [InlineData("B82800=0000FF,ABCDEF=000000", "ABCDEF is in none of the files, so nothing was changed")]
+    [InlineData("B82800:0000FF", "expected --map \"old=new,old=new\"")]
+    [InlineData("B82800=00000000", "expected --map")]
+    [InlineData("B82800=0000FF,B82800=000000", "--map has B82800 twice")]
+    public void AMapThatIsWrongChangesNothing(string map, string message)
+    {
+        var (first, second) = TwoFiles();
+        var before = File.ReadAllText(first);
+        Refusal.Contains(message, "recolor", first, second, "--map", map);
+        Assert.Equal(before, File.ReadAllText(first));
+    }
+
+    [Fact]
+    public void AllFilesOrNone()
+    {
+        var (first, second) = TwoFiles();
+        var before = File.ReadAllText(first);
+        File.SetAttributes(second, FileAttributes.ReadOnly);
+        Assert.Throws<UnauthorizedAccessException>(() => Cli.Run("recolor", first, second, "--map", "B82800=0000FF"));
+        File.SetAttributes(second, FileAttributes.Normal);
+        Assert.Equal(before, File.ReadAllText(first));
+        Refusal.Contains("--map recolors whole files", "recolor", first, second + "#a", "--map", "B82800=0000FF");
+        Refusal.Contains("not both", "recolor", first, "--map", "B82800=0000FF", "--from", "B");
+        Assert.Equal(before, File.ReadAllText(first));
+    }
+
     static string TwoLayers() => WriteText($"size 4,2\n{Edited.Colors}layer part at 0,0\nKSSQ\n\nlayer other at 0,1\nS\n", ".sprite");
 
     [Fact]

@@ -35,7 +35,12 @@ static class Cli
         var args = argv.Skip(1).ToArray();
         if (command is null or "" or "--help" or "-h" || (command == "help" && args.Length == 0)) return Help.Overview();
         var name = command == "help" ? args[0] : command;
-        if (!Commands.TryGetValue(name, out var run)) throw new CliError($"unknown command: {name}\nRun \"pngcli --help\" for the command list.");
+        if (!Commands.TryGetValue(name, out var run)) throw new CliError((name switch
+        {
+            "sheet" => "sheet is a file type and not a command: \"pngcli cut\" makes a .sheet from a PNG, and \"pngcli draw\" a PNG from a .sheet",
+            "frames" => "frames is a file type and not a command: \"pngcli follow\" makes a .frames file, and \"pngcli draw\" a PNG from it",
+            _ => $"unknown command: {name}",
+        }) + "\nRun \"pngcli --help\" for the command list.");
         if (command == "help" || args.Contains("--help") || args.Contains("-h")) return Help.For(Help.Find(name)!);
         return run(args);
     }

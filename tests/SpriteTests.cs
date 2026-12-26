@@ -183,6 +183,19 @@ public class LayerTests
         "size 3,2\ncolors:\nC FF0000   main\n A 00FF00FF unused\nB 0000FF\n\n\nlayer base  at 0,1\n0 CCC\n\nlayer hat at 1,0\nBC\n.A\n",
         Add(Before, WritePng(2, Blue, Red, Clear, Green), "--at", "1,0"));
 
+    [Theory]
+    [InlineData("size 1,1\r\n\r\ncolors:\r\nA 000000\r\n\r\nlayer a at 0,0\r\nA\r\n\r\nlayer b at 0,0\r\nA\r\n",
+        "size 1,1\r\n\r\ncolors:\r\nA 000000\r\nB FF0000\r\n\r\nlayer a at 0,0\r\nA\r\n\r\nlayer new at 0,0\r\nB\r\n\r\nlayer b at 0,0\r\nA\r\n", 10)]
+    // The colors can also be below the layers.
+    [InlineData("size 1,1\nlayer b at 0,0\nA\n\ncolors:\nA 000000\n", "size 1,1\nlayer new at 0,0\nB\n\nlayer b at 0,0\nA\n\ncolors:\nA 000000\nB FF0000\n", 2)]
+    public void ALayerGoesRightBehindAnother(string before, string after, int line)
+    {
+        var path = WriteText(before, ".sprite");
+        Assert.Equal($"{{\"layer\":\"0,0,1,1\",\"line\":{line}}}", Cli.Run("layer", path, WritePng(1, Red), "new", "--behind", "b"));
+        Assert.Equal(after, File.ReadAllText(path));
+        Refusal.Contains("there is no layer \"x\"", "layer", path, WritePng(1, Red), "other", "--behind", "x");
+    }
+
     [Fact]
     public void KeepsCrLfAndTheByteOrderMark()
     {

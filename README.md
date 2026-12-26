@@ -31,6 +31,7 @@ pngcli shape head.sprite base helmet --outline 27212A --fill 8E9CAE --box 0,0,36
 pngcli band head.sprite#strap --through "2,25 18,22 34,25" --thickness 5 --outline 27212A --fill 5B6C8C --inside base
 pngcli grow head.sprite#strap --bottom 1
 pngcli recolor head.sprite#strap --from 27212A --to 4A3226
+pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
 pngcli mirror head.sprite#helmet:0,0,18,34 right
 pngcli diff Sheet.png:0,0,32,48 head.sprite#base:2,12,32,48
 pngcli preview look.png --view "Before=Sheet.png:0,0,32,48" --view "After=head.sprite"
@@ -71,7 +72,7 @@ WalkDown/0 at 0,-6
 WalkDown/1 at 0,-5
 ```
 
-The frames come from an `.achj` or `.achx` animation file, which pngcli only reads. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file.
+The frames come from an `.achj` or `.achx` animation file, which pngcli only reads. A drawing can also go behind the character, or partly behind and partly in front, such as a backpack and its strap: keep the character as a layer between the two, and use `follow --around <layer>`. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file.
 
 For a quick change to a PNG, `pixels` prints it as one plain grid and `draw` turns the edited grid back.
 
@@ -85,6 +86,6 @@ Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude:
 - Animation files are read only with Pixel coordinates, not UV.
 - `boxes` guesses. Sprites that touch come out as one unless `--grid` gives the size of a cell, letters drawn with an outline or in several colors can come out as sprites, and so can single blocks of color.
 - `recolors` doesn't find flipped copies, or a copy that has two of the colors made one.
-- `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it marks CHECK.
+- `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it is NOT SURE of. `--track` follows one part of the art, such as a hat, when the rest moves on its own.
 - PNGs with 16 bits per channel are refused.
 - Written PNGs are always 32-bit RGBA, and keep no metadata.

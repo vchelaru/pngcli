@@ -8,7 +8,7 @@ static class PaletteCommand
         var empty = args.Get("empty") is { } given ? Empty.Parse(given) : [];
         var picture = Read(args.Positional[0]);
         var colors = Grid.Count(picture.Image, picture.Box).Colors;
-        if (args.Get("only") is not { } text) return string.Join('\n', colors.Select(c => $"{Grid.Hex(c.Color)} {c.Count}").Prepend($"{colors.Length} colors"));
+        if (args.Get("only") is not { } text) return string.Join('\n', colors.Select(c => $"{Grid.Hex(c.Color)} {c.Count} brightness {Grid.Brightness(c.Color)}").Prepend($"{colors.Length} colors"));
 
         var allowed = Picture.FileEnd(text) >= 0 ? Read(text) is var strip ? Grid.Count(strip.Image, strip.Box).Colors.Select(c => c.Color).ToHashSet() : [] : [.. Empty.Parse(text)];
         var others = colors.Where(c => !allowed.Contains(c.Color)).ToArray();

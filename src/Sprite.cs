@@ -31,12 +31,28 @@ partial class Sprite
     public static Sprite LoadToEdit(string path) => IsSprite(path) ? Load(path) : throw new CliError($"expected a {Extension} file to edit: {path}");
 
     /// <summary>Writes an edited sprite over its file, unless a mistake in it would keep it from being read again.</summary>
-    public static Sprite Replace(string path, string text)
+    public static Sprite Replace(string path, string text) => Replace([(path, text)])[0];
+
+    /// <summary>Writes all of the edited sprites, or none when one of them can't be.</summary>
+    public static Sprite[] Replace((string Path, string Text)[] edits)
     {
-        var sprite = new Sprite(text, path);
-        var hasMark = File.ReadAllBytes(path).AsSpan().StartsWith(Encoding.UTF8.Preamble);
-        File.WriteAllText(path, text, new UTF8Encoding(hasMark));
-        return sprite;
+        var sprites = edits.Select(e => new Sprite(e.Text, e.Path)).ToArray();
+        var written = new List<(string Path, byte[] Before)>();
+        try
+        {
+            foreach (var (path, text) in edits)
+            {
+                var before = File.ReadAllBytes(path);
+                written.Add((path, before));
+                File.WriteAllText(path, text, new UTF8Encoding(before.AsSpan().StartsWith(Encoding.UTF8.Preamble)));
+            }
+        }
+        catch
+        {
+            foreach (var (path, before) in written) File.WriteAllBytes(path, before);
+            throw;
+        }
+        return sprites;
     }
 
     Sprite(string text, string file)
@@ -155,7 +171,7 @@ partial class Sprite
 
     /// <summary>This sprite's text with a box of an image as a new layer in front. Everything already there stays as it is.</summary>
     /// <param name="x">Where the box's left edge goes.</param>
-    public string WithLayer(string name, Image image, Box box, int x, int y)
+    public string WithLayer(string name, Image image, Box box, int x, int y, string? behind = null)
     {
         CheckNewName(name);
         if (image.Visible(box) is not { } visible) throw new CliError($"nothing is visible in {box} of the image");
@@ -165,7 +181,14 @@ partial class Sprite
 
         var characters = Characters();
         var added = AddCharacters(characters, Grid.Count(image, visible).Colors.Select(c => c.Color));
-        return Append(added, LayerLines(name, image, visible, (int)left, (int)top, characters));
+        var layerLines = LayerLines(name, image, visible, (int)left, (int)top, characters);
+        if (behind == null) return Append(added, layerLines);
+        var lines = text.Split('\n').ToList();
+        var line = Layer(behind).Line;
+        var end = text.Contains("\r\n") ? "\r" : "";
+        string[] inserted = [.. layerLines.Append("").Select(l => l + end)];
+        lines.InsertRange(line - 1, inserted);
+        return InsertColors(lines, added, lastColorLine > line ? inserted.Length : 0);
     }
 
     /// <summary>This sprite's text with a new layer in front: the visible part of another layer, grown on all sides, as an outline with a fill.</summary>

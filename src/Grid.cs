@@ -65,6 +65,9 @@ static class Grid
 
     public static string Hex(uint color) => (color & 0xFF) == 0xFF ? $"{color >> 8:X6}" : $"{color:X8}";
 
+    /// <summary>How bright a color looks, from 0 for black to 100 for white. Green looks brighter than red, and red than blue.</summary>
+    public static int Brightness(uint color) => (int)Math.Round(((color >> 24) * 0.299 + (color >> 16 & 0xFF) * 0.587 + (color >> 8 & 0xFF) * 0.114) / 2.55);
+
     public static Dictionary<char, uint> NewColors() => new() { [Transparent] = 0 };
 
     public static string[] Words(string line) => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

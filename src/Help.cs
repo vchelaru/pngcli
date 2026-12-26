@@ -34,7 +34,7 @@ static class Help
             """),
         new("draw",
             "Turn a sprite, a sheet, a .frames file or a character grid into a PNG",
-            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--ops <ops.json> [--texture <file.png>] | --cells]",
+            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--ops <ops.json> [--new-boxes] [--texture <file.png>]]\n       pngcli draw <hat.frames | image>... <out.png> --cells [--columns <n>] [--gap <n>]",
             """
             A .sprite file is drawn with the layers that aren't hidden; "pngcli sprite --help" describes it.
             A .sheet file is drawn with every sprite in it; "pngcli cut --help" describes it.
@@ -44,9 +44,14 @@ static class Help
                                    sheet, or to new rows at its bottom, in bigger boxes. Writes the new boxes, and the offsets that
                                    keep the art where it was, to a file for "aecli edit hero.achj --ops ops.json", which changes the
                                    animation. Also names the chains that show the same boxes and don't get the drawing.
+            --new-boxes            With --ops, gives every frame a new box, also when the drawing has room in the old one, so that
+                                   the old frames stay on the sheet as they are.
             --texture <file.png>   The PNG that the animation will use, if <out.png> gets copied there before running aecli. Default: <out.png>.
             --cells                Puts only these frames side by side on a new PNG, in equal boxes with room for the drawing, and
                                    prints the boxes. For a look, or for art that no animation file uses; for one that does, use --ops.
+                                   Also takes images, such as several .sprite files. Smaller ones go in the middle at the bottom.
+            --columns <n>          Boxes in a row, for --cells. Default: as many as make the picture nearly square.
+            --gap <n>              Transparent pixels around each box, for --cells. Default: 0.
             Any other file is a grid. It reads what "pngcli pixels" prints, or a grid written by hand:
 
               .AA.
@@ -65,7 +70,7 @@ static class Help
             """
             pngcli draw head.txt head.png
               pngcli draw hat.frames HeroHat.png --ops hat.json
-              pngcli draw hat.frames hats.png --cells
+              pngcli draw walk0.sprite walk1.sprite walk.png --cells --columns 2 --gap 1
             """),
         new("sprite",
             "Make a .sprite, a text file with layers to edit and keep in git, from a PNG, a box of it or an animation frame",
@@ -115,17 +120,21 @@ static class Help
               pngcli sprite hero.achj#WalkDown/0 head.sprite
             """),
         new("layer",
-            "Add a PNG, or a box of it, to a .sprite as a new layer in front",
-            "pngcli layer <file.sprite> <image.png> <name> [--box x,y,w,h] [--at x,y]",
+            "Add a PNG, or a box of it, to a .sprite as a new layer",
+            "pngcli layer <file.sprite> <image.png> <name> [--box x,y,w,h] [--at x,y] [--behind <layer>]",
             """
-            Changes the .sprite itself, and only by adding lines: the layer at the end, and the colors the sprite doesn't have yet
-            below its others. A color it does have uses its character, the first one if there are more. To put the layer further back, move its lines up in the file.
+            Changes the .sprite itself, and only by adding lines: the layer, and the colors the sprite doesn't have yet
+            below its others. A color it does have uses its character, the first one if there are more.
             --box x,y,w,h   The part of the image to use. Default: the whole image.
             --at x,y        Where the top-left corner of the image or box goes in the sprite. Default: 0,0. The layer is cropped to
                             what is visible, so its own position can be further in.
+            --behind <layer>   The layer to put it right behind. Default: in front of all.
             Prints one line of JSON: layer (the x,y,w,h it takes up) and line (its first line in the file).
             """,
-            "pngcli layer head.sprite hat.png hat --at 4,0"),
+            """
+            pngcli layer head.sprite hat.png hat --at 4,0
+              pngcli layer hero.sprite cape.png cape --behind base
+            """),
         new("shape",
             "Add a layer to a .sprite that fits around another layer, such as a helmet around a head",
             "pngcli shape <file.sprite> <layer> <new-layer> --outline <color> --fill <color> [--grow <n>] [--box x,y,w,h] [--round <n>] [--symmetrical <sides>]",
@@ -163,6 +172,7 @@ static class Help
             --inside <layer>  Draw only where that layer is visible, so that a strap ends at the edge of the head. The points can then be
                               past the edge.
             :x,y,w,h          The part of the sprite to stay in.
+            Suits parts of about 4 pixels and wider. Thinner ones are quicker to type as rows.
             For a line of shading, draw a second band on the same layer, with the points moved down and a box that leaves out the outline.
             A band that sticks out of the sprite is refused with the "resize" that makes room.
             """ + "\n" + EditOutput,
@@ -184,16 +194,25 @@ static class Help
               pngcli fill head.sprite#helmet:4,10,6,2 --color .
             """),
         new("recolor",
-            "Replace one color in a layer or a box of it, with a character of its own",
-            "pngcli recolor <file.sprite>#<layer>[:x,y,w,h] --from <color> --to <color>",
+            "Replace one color in a layer or a box of it, or several colors in whole sprites",
+            "pngcli recolor <file.sprite>#<layer>[:x,y,w,h] --from <color> --to <color> | <file.sprite>... --map \"<old>=<new>,...\"",
             """
-            The part gets a new character, even for a color the sprite has, so that it can be recolored alone from then on by changing
-            that color in the file. The layer's name is written behind it. To only prepare for that, give the color it has now as --to.
+            With --map, changes these colors in every layer of all the files, or in none of them when something is wrong. It goes by
+            color, because a character can be another color in the next file, and only changes the color lists:
+              pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
+            Prints how many of the colors each file has, and which it lacks. Then says whether darker colors stayed darker, with the
+            brightness of each, as "palette" prints it, when they did not. "recolors" prints a map to copy.
+
+            With --from and --to, the part gets a new character, even for a color the sprite has, so that it can be recolored alone
+            from then on by changing that color in the file. The layer's name is written behind it. To only prepare for that, give the color it has now as --to.
             --from <color>   A character the sprite has, or RRGGBB or RRGGBBAA for every character with that color.
             --to <color>     RRGGBB or RRGGBBAA. A character the sprite has is used as it is, without a new one.
             When nothing else uses the character, it is refused with the line of the file to change the color on.
             """ + "\n" + EditOutput + "\ncharacter is the one the part has now.",
-            "pngcli recolor head.sprite#strap --from S --to 8A5A3C"),
+            """
+            pngcli recolor head.sprite#strap --from S --to 8A5A3C
+              pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
+            """),
         new("flip",
             "Flip a layer or a box of it in its place",
             "pngcli flip <file.sprite>#<layer>[:x,y,w,h] <left-right | top-bottom>",
@@ -305,7 +324,8 @@ static class Help
             "List the colors of an image, or find the pixels that are not in a given palette",
             "pngcli palette <image> [--only <image | colors>] [--empty <colors>]",
             """
-            Prints the number of colors, then each color with how many pixels have it, most common first. An image can be a box, such as
+            Prints the number of colors, then each color with how many pixels have it and its brightness, from 0 for black to 100 for
+            white, most common first. An image can be a box, such as
             a palette drawn on a sheet: Sheet.png:16,33,49,7. A 1-pixel color next to a similar one is often a mistake.
             --only <image | colors>   Instead lists the colors that this palette does not have, each with its count and the x,y of its
                                       pixels, up to 10. The palette is every color of another image, or a list such as 000000,F8F8F8.
@@ -329,39 +349,51 @@ static class Help
             """),
         new("follow",
             "Put one drawing, such as a hat, on every frame of an animation, moving along with the art",
-            "pngcli follow <hat.frames> <drawing> <frames>... [--on <frame>] [--at x,y]",
+            "pngcli follow <hat.frames> <drawing> <frames>... [--on <frame>] [--at x,y] [--track x,y,w,h] [--behind | --around <layer>]",
             """
             Compares the art around the drawing in the frame it was made for with every other frame, and writes where the drawing goes
             in each to a .frames file. When the file exists, adds to it. Draw the hat once, as a layer over one frame, then:
 
               pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
 
-            <drawing> is an image, layer or box of one. For a drawing of several layers, such as a hat and its feather, write " hidden"
-            behind the line of the layer that is the head and give head.sprite, which then is all the others.
-            <frames> are as in "boxes", or a box of a picture such as Sheet.png:0,0,32,48.
+            <drawing> is an image, layer or box of one.
+            <frames> are as in "boxes", or a box of a picture such as Sheet.png:0,0,32,48, or a whole one, such as walk0.sprite walk1.sprite.
             --on <frame>    The frame the drawing was made for; it is listed too. Default: the first of <frames>.
             --at x,y        Where the drawing's top-left corner goes in that frame; a layer is as big as its sprite. Left out, it is
                             found from the sprite's layer that is that frame, or 0,0 when both have the same size.
-            Prints a line for each frame. "sure" is at least 98% the same art; look at one with CHECK, because the frame may show another
-            direction. Under 60% it does, or another pose: that frame is not placed, and needs a drawing of its own. If none can be
-            placed, the command fails and writes nothing. The file, to edit, with paths relative to it:
+            --track x,y,w,h   The part of that frame to follow, counted from the frame's top-left corner, instead of the art around the
+                            drawing. For a drawing next to a swinging arm, use a part that keeps its shape, such as a hat or a belt.
+            --behind        Puts the drawing behind the character.
+            --around <layer>   For a .sprite with the character as that layer: the layers before it go behind the character and those
+                            after it in front, such as a backpack and its strap. The layer itself is not drawn, so this also is the
+                            way to follow several layers, such as a hat and its feather.
+            Prints a line for each frame. "sure" is at least 98% the same art; look at one that is NOT SURE, which has the next best place
+            behind it. It also names an earlier frame with the same box or picture, and frames that show such a box but weren't given.
+            Under 60%, a frame shows another direction or pose, and gets a line with "#" in front, which leaves it out until you delete
+            the "#". The file, to edit, with paths relative to it:
 
               drawing head.sprite#hat on hero.achj
 
               WalkDown/0 at 0,-6
-              WalkDown/1 at 0,-5
+              WalkDown/1 at 0,-5 hat down
+              # WalkDown/2 at 0,-6
 
-              drawing head.sprite#hat-left on hero.achj
+              drawing cape.png behind on hero.achj
+
+              WalkUp/0 at 2,8
+
+              drawing pack.sprite around base on hero.achj
 
               WalkLeft/0 at 16,-6
 
-            Change the numbers of a line to move the drawing in that frame, or delete the line. On a picture, a line starts with a box.
+            Change the numbers of a line to move the drawing in that frame, or delete the line. What follows them is a name for titles. On a
+            picture, a line starts with a box.
             "pngcli preview look.png --frames hat.frames" shows every frame before and after, and "pngcli draw" makes the PNG;
             its --ops also writes the change to the animation, for "aecli edit".
             """,
             """
             pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown --on hero.achj#IdleDown/0
-              pngcli follow hat.frames head.sprite#hat-left hero.achj#WalkLeft --at 16,-6
+              pngcli follow pack.frames pack.sprite hero.achj#WalkLeft --around base --track 9,15,15,3
             """),
         new("place",
             "Paste images into a sheet, at a position or in the first free spot, and print where",
@@ -409,9 +441,11 @@ static class Help
                                      position can be negative, such as a hat's that sticks out above the head.
                                      hero.achj#WalkDown/0 is one frame of an animation.
             --frames <frames>        Repeatable, instead of --view. Every frame with its number: hero.achj#WalkDown, or a .frames file
-                                     to see each frame before and after its drawing.
+                                     to see each frame before and after its drawing. A frame that the game mirrors or turns is
+                                     shown as it is on the sheet, and its title says "flipped in game".
             --zoom <n>               Picture pixels per image pixel. Default: 10, or the most that fits.
-            Every view shows the same area, the one that holds all images, so the same pixel is at the same place in each.
+            Every view shows the same area, the one that holds all images. Views are lined up at the bottom of their first image, so a
+            character with a hat stands level with one without. Give a first image a position, such as @0,0, to line up at 0,0 instead.
             A picture over 2000 pixels wide or high is refused, because it gets shrunk when it is looked at.
             Prints one line of JSON: width, height, zoom and area (the x,y,w,h each view shows).
             """,

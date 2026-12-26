@@ -19,7 +19,7 @@ class SheetUpdate
         public bool Moves { get; init; }
 
         /// <summary>Whether another frame can show the same pixels.</summary>
-        public bool LooksLike(Change other) => Old.Box == other.Old.Box && Cell == other.Cell && Moves == other.Moves && Entry.Visible == other.Entry.Visible && Entry.DrawingText == other.Entry.DrawingText;
+        public bool LooksLike(Change other) => Old.Box == other.Old.Box && Cell == other.Cell && Moves == other.Moves && Entry.Visible == other.Entry.Visible && Entry.Drawing.Text == other.Entry.Drawing.Text;
     }
 
     readonly string framesFile, animationFile;
@@ -28,7 +28,8 @@ class SheetUpdate
 
     public Image Image { get; private set; }
 
-    public SheetUpdate(string framesFile, List<FrameList.Entry> entries, ReadFiles files)
+    /// <param name="newBoxes">Whether frames with enough room move too, so that nothing on the sheet changes.</param>
+    public SheetUpdate(string framesFile, List<FrameList.Entry> entries, ReadFiles files, bool newBoxes)
     {
         (this.framesFile, animationFile) = (framesFile, entries[0].Frame.Source);
         foreach (var entry in entries)
@@ -43,9 +44,9 @@ class SheetUpdate
         foreach (var chain in entries.Zip(old).GroupBy(f => f.Second.Chain))
         {
             // The same art in two places can't share a box, and neither can two drawings.
-            var fits = chain.All(f => new Box(0, 0, f.Second.Box.Width, f.Second.Box.Height) is var frame && f.First.Visible is var v
+            var fits = !newBoxes && chain.All(f => new Box(0, 0, f.Second.Box.Width, f.Second.Box.Height) is var frame && f.First.Visible is var v
                 && v.Left >= 0 && v.Top >= 0 && v.Right <= frame.Width && v.Bottom <= frame.Height
-                && !entries.Zip(old).Any(o => o.Second.Box.Overlaps(f.Second.Box) && (o.Second.Box != f.Second.Box || o.First.Visible != v || o.First.DrawingText != f.First.DrawingText)));
+                && !entries.Zip(old).Any(o => o.Second.Box.Overlaps(f.Second.Box) && (o.Second.Box != f.Second.Box || o.First.Visible != v || o.First.Drawing.Text != f.First.Drawing.Text)));
             var (left, top) = (Math.Min(0, chain.Min(f => f.First.Visible.Left)), Math.Min(0, chain.Min(f => f.First.Visible.Top)));
             var (right, bottom) = (chain.Max(f => Math.Max(f.Second.Box.Width, f.First.Visible.Right)), chain.Max(f => Math.Max(f.Second.Box.Height, f.First.Visible.Bottom)));
             foreach (var (entry, frame) in chain)
@@ -150,7 +151,7 @@ class SheetUpdate
         // Frames that aren't in the file but show art that now has a drawing somewhere.
         var others = all.Where(f => SamePath(f.Image, changes[0].Old.Image) && !changes.Exists(c => c.Old == f))
             .Select(f => (Frame: f, With: changes.Find(c => !c.Moves && c.Old.Box.Overlaps(f.Box)) ?? changes.Find(c => c.Old.Box == f.Box))).Where(o => o.With != null);
-        foreach (var group in others.GroupBy(o => (o.Frame.Chain, With: o.With!.Old.Chain, o.With.Moves, o.With.Entry.DrawingText)))
+        foreach (var group in others.GroupBy(o => (o.Frame.Chain, With: o.With!.Old.Chain, o.With.Moves, o.With.Entry.Drawing.Text)))
         {
             var frames = string.Join(' ', group.Select(o => o.Frame.Number));
             if (!group.Key.Moves)
@@ -160,7 +161,7 @@ class SheetUpdate
             }
             var names = all.Count(f => f.Chain == group.Key.Chain) == group.Count() ? [group.Key.Chain] : group.Select(o => o.Frame.Name);
             text.Append($"WITHOUT THE DRAWING: {group.Key.Chain} (frames {frames}) shows the same boxes as {group.Key.With} did and stays as it was. To add it, run this, then draw again:\n")
-                .Append($"  pngcli follow {Quote(Short(framesFile))} {Quote(Short(Path.Combine(Path.GetDirectoryName(framesFile) ?? "", group.Key.DrawingText)))} {string.Join(' ', names.Select(n => Quote($"{Short(animationFile)}#{n}")))} --on {Quote($"{Short(animationFile)}#{group.First().With!.Old.Name}")}\n");
+                .Append($"  pngcli follow {Quote(Short(framesFile))} {Quote(Short(Path.Combine(Path.GetDirectoryName(framesFile) ?? "", group.First().With!.Entry.Drawing.File)))} {string.Join(' ', names.Select(n => Quote($"{Short(animationFile)}#{n}")))} --on {Quote($"{Short(animationFile)}#{group.First().With!.Old.Name}")}{group.First().With!.Entry.Drawing.Options}\n");
         }
         return text.Append($"Next: aecli edit {Quote(Short(animationFile))} --ops {Quote(Short(opsFile))}").ToString();
 

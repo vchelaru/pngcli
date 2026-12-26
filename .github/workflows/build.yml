@@ -69,6 +69,10 @@ jobs:
           check/pngcli.exe follow check/one.frames check/drawn.png:1,1,1,1 check/walk.achj --at 0,-1
           check/pngcli.exe draw check/one.frames check/bigger.png --ops check/ops.json
           if ((Get-Content check/ops.json -Raw | ConvertFrom-Json).ops.Count -ne 2) { throw 'expected a texture and a region' }
+          check/pngcli.exe follow check/around.frames check/art.sprite:1,1,3,2 check/walk.achj --around base --track 0,0,2,2 --at 0,0
+          check/pngcli.exe draw check/around.frames check/copy.png --ops check/new.json --new-boxes
+          check/pngcli.exe draw check/art.sprite check/drawn.png check/row.png --cells --columns 2 --gap 1
+          check/pngcli.exe recolor check/art.sprite --map "27212A=101010,FF0000=F0F0F0"
           check/pngcli.exe preview check/frames.png --frames check/hat.frames
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"
 

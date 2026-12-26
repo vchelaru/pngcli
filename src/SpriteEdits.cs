@@ -51,6 +51,22 @@ partial class Sprite
     public int ColorLineOf(char character) =>
         Array.FindLastIndex(text.Split('\n'), lastColorLine - 1, l => Grid.Words(l) is [var word, var color, ..] && word == $"{character}" && Grid.ParseColor(color) != null) + 1;
 
+    /// <summary>This sprite's text with other colors in its color list, and the old ones that it has.</summary>
+    public (string Text, uint[] Found) WithColors(ColorMap map)
+    {
+        var lines = text.Split('\n');
+        foreach (var (character, color) in colors)
+        {
+            if (map.New(color) is not { } to) continue;
+            var index = ColorLineOf(character) - 1;
+            // The note behind the color can hold the same text.
+            var (line, old) = (lines[index], Grid.Words(lines[index])[1]);
+            var start = line.IndexOf(old, line.IndexOf(character) + 1, StringComparison.Ordinal);
+            lines[index] = line[..start] + Grid.Hex(to) + line[(start + old.Length)..];
+        }
+        return (string.Join('\n', lines), [.. map.Old.Where(colors.ContainsValue)]);
+    }
+
     char GivenCharacter(string text) => colors.ContainsKey(text[0]) ? text[0]
         : throw new CliError($"\"{text}\" has no color in the sprite; add it below \"{Grid.ColorsLine}\", or give the color itself as RRGGBB");
 

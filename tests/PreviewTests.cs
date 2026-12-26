@@ -65,6 +65,18 @@ public class PreviewTests
     }
 
     [Fact]
+    public void ViewsAreLinedUpAtTheBottomOfTheirFirstImage()
+    {
+        var (low, high) = (WritePng(1, Red), WritePng(1, Blue, Blue, Blue));
+        var at = Show(out var printed, "--view", $"A={low}", "--view", $"B={high}", "--zoom", "20");
+        Assert.EndsWith("\"area\":\"0,0,1,3\"}", printed);
+        Assert.Equal([Light, Red, Blue], [at(Left, Top), at(Left, Top + 40), at(Left + 20 + 16, Top + 40)]);
+        // A position given to a first image counts from the top.
+        at = Show("--view", $"A={low}@0,0", "--view", $"B={high}", "--zoom", "20");
+        Assert.Equal([Red, Dark], [at(Left, Top), at(Left, Top + 40)]);
+    }
+
+    [Fact]
     public void EachViewHasItsTitleAbove()
     {
         var image = WritePng(1, Red);

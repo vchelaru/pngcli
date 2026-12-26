@@ -14,7 +14,12 @@ static class PreviewCommand
         public Box Box => Picture.Box;
     }
 
-    public record View(string Title, Layer[] Layers);
+    /// <param name="IsPlaced">Whether the first image was given a position.</param>
+    /// <param name="Height">Of the frame, when that isn't the first image.</param>
+    public record View(string Title, Layer[] Layers, bool IsPlaced = false, int? Height = null)
+    {
+        public int Floor => Height ?? Layers[0].Box.Height;
+    }
 
     public static string Run(string[] argv)
     {
@@ -34,6 +39,12 @@ static class PreviewCommand
     /// <param name="pairs">Whether every two views belong together and have to stay side by side.</param>
     public static string Write(string output, View[] views, string? zoomText, bool pairs = false)
     {
+        // What stands on the ground does so in every view, also when one has more room above it.
+        if (!views.Any(v => v.IsPlaced))
+        {
+            var floor = views.Max(v => v.Floor);
+            views = [.. views.Select(v => v with { Layers = [.. v.Layers.Select(l => l with { Y = l.Y + floor - v.Floor })] })];
+        }
         var layers = views.SelectMany(v => v.Layers).ToArray();
 
         // Every view shows the same area, so the same pixel is at the same place in each.
@@ -69,22 +80,26 @@ static class PreviewCommand
 
     /// <summary>One view for each frame, or for a .frames file two: the frame, and the frame with its drawing.</summary>
     static IEnumerable<View> FrameViews(string text, ReadFiles files) => !FrameList.IsFrameList(text)
-        ? Frame.Find(text, files).Select(f => new View(f.Name, [new(f.Picture, 0, 0)]))
+        ? Frame.Find(text, files).Select(f => new View(f.Label + Flipped(f), [new(f.Picture, 0, 0)]))
         : FrameList.Load(text, files).Entries.SelectMany(e => new View[]
         {
-            new($"{e.Frame.Name} before", [new(e.Frame.Picture, 0, 0)]),
-            new($"after, at {e.X},{e.Y}", [new(e.Frame.Picture, 0, 0), new(e.Drawing with { Box = Shown(e) }, e.Visible.Left, e.Visible.Top)]),
+            new($"{e.Label} before{Flipped(e.Frame)}", [new(e.Frame.Picture, 0, 0)]),
+            new($"after, at {e.X},{e.Y}", [.. Part(e, e.Drawing.Back), new(e.Frame.Picture, 0, 0), .. Part(e, e.Drawing.Front)], Height: e.Frame.Picture.Box.Height),
         });
 
     /// <summary>Only what is visible of the drawing, so that its empty parts don't make every view bigger.</summary>
-    static Box Shown(FrameList.Entry entry) => entry.Visible with { Left = entry.Visible.Left - entry.X + entry.Drawing.Box.Left, Top = entry.Visible.Top - entry.Y + entry.Drawing.Box.Top };
+    static Layer[] Part(FrameList.Entry entry, Image? image) => image == null ? [] : [new(entry.Drawing.Picture with { Image = image, Box = entry.Shown }, entry.Visible.Left, entry.Visible.Top)];
+
+    /// <summary>The title says it, because positions and edits are for the picture as it is on the sheet.</summary>
+    static string Flipped(Frame frame) => frame.IsFlipped ? ", flipped in game" : "";
 
     static View ParseView(string text, ReadFiles files)
     {
         var equals = text.IndexOf('=');
         var title = equals < 0 ? "" : text[..equals].Trim();
         if (title == "") throw new CliError($"expected --view \"<title>=<image>\": {text}");
-        return new(title, [.. text[(equals + 1)..].Split(" + ").Select(l => ParseLayer(l.Trim(), files))]);
+        var images = text[(equals + 1)..].Split(" + ");
+        return new(title, [.. images.Select(l => ParseLayer(l.Trim(), files))], images[0].LastIndexOf('@') is >= 0 and var at && at >= Picture.FileEnd(images[0]));
     }
 
     /// <summary>A file, then a layer of it as "#name", the box to show as ":x,y,w,h" and where that goes as "@x,y", all optional.</summary>

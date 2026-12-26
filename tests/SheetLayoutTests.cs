@@ -216,10 +216,10 @@ public class SheetLayoutTests
     // Palettes
 
     [Fact]
-    public void ThePaletteOfAnImage() => Assert.Equal("2 colors\nC03020 3\n101010 2", Cli.Run("palette", Png("rrk", "rk.")));
+    public void ThePaletteOfAnImage() => Assert.Equal("2 colors\nC03020 3 brightness 35\n101010 2 brightness 6", Cli.Run("palette", Png("rrk", "rk.")));
 
     [Fact]
-    public void ThePaletteOfABoxWithoutItsBackground() => Assert.Equal("1 colors\nC03020 2", Cli.Run("palette", Png("grrk") + ":0,0,3,1", "--empty", "207040"));
+    public void ThePaletteOfABoxWithoutItsBackground() => Assert.Equal("1 colors\nC03020 2 brightness 35", Cli.Run("palette", Png("grrk") + ":0,0,3,1", "--empty", "207040"));
 
     [Fact]
     public void ColorsOutsideAPaletteAreNamedWithTheirPixels()

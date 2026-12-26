@@ -19,7 +19,7 @@ static class ShapeCommand
         var sprite = Sprite.LoadToEdit(file);
         Box? box = args.Get("box") is { } area ? Box.Parse(area) : null;
         if (box is { } b && (b.Left < 0 || b.Top < 0 || b.Width > sprite.Width - b.Left || b.Height > sprite.Height - b.Top)) throw new CliError($"box {b} is outside the {sprite.Width}x{sprite.Height} sprite {file}");
-        return LayerCommand.Save(file, sprite.WithShape(name, from, grow, box, Color("outline"), Color("fill"), round, sides));
+        return LayerCommand.Save(file, sprite.WithShape(name, from, grow, box, Color("outline"), Color("fill"), round, sides), name);
 
         string Color(string option) => args.Get(option) ?? throw new CliError($"--{option} is needed: a character of the sprite, or a color as RRGGBB or RRGGBBAA");
     }

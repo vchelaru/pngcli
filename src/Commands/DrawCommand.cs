@@ -4,18 +4,20 @@ static class DrawCommand
 {
     public static string Run(string[] argv)
     {
-        // The one option without a value, and only for a .frames file.
         var cells = argv.Contains("--cells");
-        var args = new Arguments("draw", [.. argv.Where(a => a != "--cells")], 2, "ops texture", output: 1);
+        var args = new Arguments("draw", argv, 2, "ops texture columns gap", output: 1, more: cells, flags: "cells new-boxes");
         var (ops, texture) = (args.Get("ops"), args.Get("texture"));
         if (cells && ops != null) throw new CliError("give --cells for a new PNG with only the frames, or --ops to put them into their sheet, not both");
-        if (texture != null && ops == null) throw new CliError("--texture is only for --ops, whose operations it changes");
-        var (file, output) = (args.Positional[0], args.Positional[1]);
+        if (ops == null && (texture != null || args.Has("new-boxes"))) throw new CliError("--texture and --new-boxes are only for --ops");
+        if (!cells && (args.Get("columns") ?? args.Get("gap")) != null) throw new CliError("--columns and --gap are only for --cells");
+        var (file, output) = (args.Positional[0], args.Positional[^1]);
+        if (cells)
+            return DrawCells([.. args.Positional.SkipLast(1)], output, args.Get("columns") is { } columns ? Box.ParsePixels("columns", columns, 1, Image.MaxSide) : null,
+                args.Get("gap") is { } gap ? Box.ParsePixels("gap", gap, 0, 256) : 0);
         if (!File.Exists(file)) throw new CliError($"file not found: {file}");
-        if (ops != null && FrameList.IsFrameList(file)) return DrawIntoSheet(file, output, ops, texture);
-        if (FrameList.IsFrameList(file)) return DrawFrames(FrameList.Load(file, new()).Entries, output, cells);
+        if (ops != null && FrameList.IsFrameList(file)) return DrawIntoSheet(file, output, ops, texture, args.Has("new-boxes"));
+        if (FrameList.IsFrameList(file)) return DrawFrames(FrameList.Load(file, new()).Entries, output);
         if (ops != null) throw new CliError($"--ops is for a {FrameList.Extension} file");
-        if (cells) throw new CliError($"--cells is for a {FrameList.Extension} file");
         if (Image.IsPng(File.ReadAllBytes(file))) throw new CliError($"{file} is a PNG; draw takes a sprite, a sheet or a grid, such as the output of \"pngcli pixels\"");
         Image.CheckOutput(output);
         var image = Sprite.IsSprite(file) || SpriteSheet.IsSheet(file) ? Image.Read(file) : Grid.Parse(File.ReadAllText(file), file);
@@ -25,23 +27,22 @@ static class DrawCommand
 
     static string Size(Image image) => $$"""{"width":{{image.Width}},"height":{{image.Height}}}""";
 
-    static string DrawIntoSheet(string file, string output, string opsFile, string? texture)
+    static string DrawIntoSheet(string file, string output, string opsFile, string? texture, bool newBoxes)
     {
         var files = new ReadFiles();
         var entries = FrameList.Load(file, files).Entries;
-        Image.CheckOutput(output, [.. entries.SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.File })]);
+        Image.CheckOutput(output, [.. entries.SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.Picture.File })]);
         if (!opsFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) throw new CliError($"--ops must be a .json file: {opsFile}");
         if (Path.GetDirectoryName(Path.GetFullPath(opsFile)) is var folder && !Directory.Exists(folder)) throw new CliError($"folder not found: {folder}");
-        var update = new SheetUpdate(file, entries, files);
+        var update = new SheetUpdate(file, entries, files, newBoxes);
         update.Image.Write(output);
         File.WriteAllText(opsFile, update.Operations(texture ?? output));
         return update.Report(opsFile);
     }
 
-    static string DrawFrames(List<FrameList.Entry> entries, string output, bool cells)
+    static string DrawFrames(List<FrameList.Entry> entries, string output)
     {
-        Image.CheckOutput(output, [.. entries.SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.File })]);
-        if (cells) return DrawCells(entries, output);
+        Image.CheckOutput(output, [.. entries.SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.Picture.File })]);
 
         var source = entries[0].Frame.Picture;
         if (entries.Find(e => e.Frame.Picture.File != source.File) is { } far)
@@ -57,7 +58,7 @@ static class DrawCommand
             if (drawn.Find(d => d.Frame.Picture.Box.Overlaps(frame)) is { } other)
             {
                 // An animation can show the same art twice.
-                if (other.Frame.Picture.Box == frame && other.Visible == visible && other.DrawingText == entry.DrawingText) continue;
+                if (other.Frame.Picture.Box == frame && other.Visible == visible && other.Drawing.Text == entry.Drawing.Text) continue;
                 throw new CliError($"line {entry.Line}: {entry.Frame.Name} shares pixels of the sheet with {other.Frame.Name}, on line {other.Line}, but has the drawing in another place; make the lines the same, or add --ops <ops.json> or --cells to give each its own pixels");
             }
             entry.Paint(sheet, frame.Left, frame.Top);
@@ -67,22 +68,33 @@ static class DrawCommand
         return Size(sheet);
     }
 
-    /// <summary>Puts the frames side by side, in equal cells that also hold the whole drawing.</summary>
-    static string DrawCells(List<FrameList.Entry> entries, string output)
+    /// <summary>Puts frames or images side by side, in equal cells that also hold the whole drawing. Smaller ones stand in the middle at the bottom.</summary>
+    static string DrawCells(string[] files, string output, int? columnCount, int gap)
     {
-        var (left, top) = (Math.Min(0, entries.Min(e => e.Visible.Left)), Math.Min(0, entries.Min(e => e.Visible.Top)));
-        var (width, height) = (entries.Max(e => Math.Max(e.Frame.Picture.Box.Width, e.Visible.Right)) - left, entries.Max(e => Math.Max(e.Frame.Picture.Box.Height, e.Visible.Bottom)) - top);
-        var (columns, sheetWidth, sheetHeight) = Sheet.Arrange(entries.Count, width, height, 0);
-        if (Math.Max(sheetWidth, sheetHeight) > Image.MaxSide) throw new CliError($"the picture would be {sheetWidth}x{sheetHeight}, over the limit of {Image.MaxSide} a side; split the file");
+        var read = new ReadFiles();
+        var cells = files.SelectMany(f => FrameList.IsFrameList(f)
+            ? FrameList.Load(f, read).Entries.Select(e => (e.Label, e.Frame.Picture, Drawing: (FrameList.Entry?)e))
+            : Frame.Find(f, read).Select(f => (f.Label, f.Picture, Drawing: (FrameList.Entry?)null)))
+            .Select(c => (c.Label, c.Picture, c.Drawing, X: -(c.Picture.Box.Width / 2), Y: -c.Picture.Box.Height)).ToArray();
+        Image.CheckOutput(output, [.. cells.SelectMany(c => new[] { c.Picture.File, c.Drawing?.Drawing.Picture.File }).OfType<string>()]);
+
+        // Counted from the middle of the bottom of each frame.
+        var boxes = cells.SelectMany(c => new[] { c.Picture.Box with { Left = c.X, Top = c.Y }, c.Drawing?.Visible is { } v ? v with { Left = c.X + v.Left, Top = c.Y + v.Top } : c.Picture.Box with { Left = c.X, Top = c.Y } }).ToArray();
+        var (left, top) = (boxes.Min(b => b.Left), boxes.Min(b => b.Top));
+        var (width, height) = (boxes.Max(b => b.Right) - left, boxes.Max(b => b.Bottom) - top);
+        var (columns, sheetWidth, sheetHeight) = Sheet.Arrange(cells.Length, width, height, gap, columns: columnCount);
+        if (Math.Max(sheetWidth, sheetHeight) > Image.MaxSide) throw new CliError($"the picture would be {sheetWidth}x{sheetHeight}, over the limit of {Image.MaxSide} a side; draw fewer at once{(columnCount != null ? " or change --columns" : "")}");
         var sheet = new Image((int)sheetWidth, (int)sheetHeight);
-        var lines = new List<string> { $"frame corner at {-left},{-top} of each box" };
-        for (var i = 0; i < entries.Count; i++)
+        var isSame = cells.All(c => (c.X, c.Y) == (cells[0].X, cells[0].Y));
+        var lines = new List<string>();
+        if (isSame) lines.Add($"frame corner at {cells[0].X - left},{cells[0].Y - top} of each box");
+        for (var i = 0; i < cells.Length; i++)
         {
-            var cell = new Box(i % columns * width, i / columns * height, width, height);
-            var picture = entries[i].Frame.Picture;
-            picture.Image.Part(picture.Box).CopyTo(sheet, cell.Left - left, cell.Top - top);
-            entries[i].Paint(sheet, cell.Left - left, cell.Top - top);
-            lines.Add($"{entries[i].Frame.Name} {cell}");
+            var (label, picture, drawing, x, y) = cells[i];
+            var cell = new Box(gap + i % columns * (width + gap), gap + i / columns * (height + gap), width, height);
+            picture.Image.Part(picture.Box).CopyTo(sheet, cell.Left - left + x, cell.Top - top + y);
+            drawing?.Paint(sheet, cell.Left - left + x, cell.Top - top + y);
+            lines.Add($"{label} {cell}{(isSame ? "" : $", frame corner at {x - left},{y - top}")}");
         }
         sheet.Write(output);
         return string.Join('\n', lines);

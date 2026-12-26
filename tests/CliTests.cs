@@ -30,6 +30,11 @@ public class CliTests
     [Fact]
     public void AnUnknownCommand() => Refusal.Contains("unknown command: paint", "paint");
 
+    [Theory]
+    [InlineData("sheet")]
+    [InlineData("frames")]
+    public void AFileTypeIsNoCommand(string name) => Refusal.Contains($"{name} is a file type and not a command", name, "--help");
+
     [Fact]
     public void AnUnknownOption() => Refusal.Contains("unknown option --bx", "pixels", "a.png", "--bx", "0,0,1,1");
 
