@@ -28,6 +28,17 @@ class Sprite
 
     public static Sprite Load(string path) => File.Exists(path) ? new(File.ReadAllText(path), path) : throw new CliError($"file not found: {path}");
 
+    public static Sprite LoadToEdit(string path) => IsSprite(path) ? Load(path) : throw new CliError($"expected a {Extension} file to edit: {path}");
+
+    /// <summary>Writes an edited sprite over its file, unless a mistake in it would keep it from being read again.</summary>
+    public static Sprite Replace(string path, string text)
+    {
+        var sprite = new Sprite(text, path);
+        var hasMark = File.ReadAllBytes(path).AsSpan().StartsWith(Encoding.UTF8.Preamble);
+        File.WriteAllText(path, text, new UTF8Encoding(hasMark));
+        return sprite;
+    }
+
     Sprite(string text, string file)
     {
         this.text = text;
@@ -93,15 +104,29 @@ class Sprite
     }
 
     /// <summary>The layers that aren't hidden, blended back to front.</summary>
-    public Image Draw()
+    public Image Draw() => Draw([.. Layers.Where(l => !l.Hidden)]);
+
+    /// <summary>Only these layers, on a canvas as big as the sprite.</summary>
+    public Image Draw(params SpriteLayer[] layers)
     {
         var image = new Image(Width, Height);
-        foreach (var layer in Layers.Where(l => !l.Hidden))
+        foreach (var layer in layers)
             for (var y = 0; y < layer.Image.Height; y++)
                 for (var x = 0; x < layer.Image.Width; x++)
                     // Only transparent pixels can be outside, which the constructor checks.
                     if (layer.Image.At(x, y) is var pixel && pixel[3] != 0) Blend(image.At(layer.X + x, layer.Y + y), pixel);
         return image;
+    }
+
+    public SpriteLayer Layer(string name) => Layers.Find(l => l.Name == name)
+        ?? throw new CliError($"there is no layer \"{name}\"; the sprite has {(Layers.Count == 0 ? "none" : string.Join(", ", Layers.Select(l => l.Name)))}");
+
+    /// <summary>The character of each color, the first in the list when several share it.</summary>
+    public Dictionary<uint, char> Characters()
+    {
+        var characters = new Dictionary<uint, char>();
+        foreach (var (character, color) in colors) if (character != Grid.Transparent) characters.TryAdd(color, character);
+        return characters;
     }
 
     static void Blend(Span<byte> below, ReadOnlySpan<byte> pixel)
@@ -132,26 +157,120 @@ class Sprite
     /// <param name="x">Where the box's left edge goes.</param>
     public string WithLayer(string name, Image image, Box box, int x, int y)
     {
-        if (Grid.Words(name) is not [var word] || word != name) throw new CliError($"a layer's name is one word, such as left-arm: \"{name}\"");
-        if (Layers.Find(l => l.Name == name) is { } other) throw new CliError($"there already is a layer \"{name}\", on line {other.Line}; use another name, or delete that layer from the file first");
+        CheckNewName(name);
         if (image.Visible(box) is not { } visible) throw new CliError($"nothing is visible in {box} of the image");
         var (left, top) = ((long)x + visible.Left - box.Left, (long)y + visible.Top - box.Top);
         if (left < 0 || top < 0 || left + visible.Width > Width || top + visible.Height > Height)
-            throw new CliError($"the layer's visible pixels would take up {left},{top},{visible.Width},{visible.Height}, outside the {Width}x{Height} sprite; use another --at or make the size on the file's first line bigger");
+            throw new CliError($"the layer's visible pixels would take up {left},{top},{visible.Width},{visible.Height}, outside the {Width}x{Height} sprite; use another --at, or make room with \"pngcli resize\"");
 
-        var characters = new Dictionary<uint, char>();
-        foreach (var (character, color) in colors) characters.TryAdd(color, character);
-        var added = Grid.Count(image, visible).Colors.Select(c => c.Color).Where(c => !characters.ContainsKey(c)).ToArray();
+        var characters = Characters();
+        var added = AddCharacters(characters, Grid.Count(image, visible).Colors.Select(c => c.Color));
+        return Append(added, LayerLines(name, image, visible, (int)left, (int)top, characters));
+    }
+
+    /// <summary>This sprite's text with a new layer in front: the visible part of another layer, grown on all sides, as an outline with a fill.</summary>
+    /// <param name="limit">The part of the sprite to stay in. A side of it at the sprite's edge is no limit, so that a shape too big for the sprite is refused.</param>
+    /// <param name="outline">A character of the sprite, or a color.</param>
+    public string WithShape(string name, string from, int grow, Box? limit, string outline, string fill)
+    {
+        CheckNewName(name);
+        var layer = Layer(from);
+        if (layer.Image.Visible(layer.Image.Whole) is not { } visible) throw new CliError($"nothing is visible in layer \"{from}\"");
+        var characters = Characters();
+        var added = AddCharacters(characters, new[] { outline, fill }.Where(c => c.Length != 1).Select(ColorOf).Distinct());
+        var (outlineCharacter, fillCharacter) = (CharacterOf(outline), CharacterOf(fill));
+        if (outlineCharacter == Grid.Transparent) throw new CliError("the outline can't be transparent; only the fill can");
+
+        // One pixel of margin on each side, so that every pixel of the shape has neighbors.
+        var (left, top) = (layer.X + visible.Left - grow - 1, layer.Y + visible.Top - grow - 1);
+        var shape = new bool[visible.Height + 2 * grow + 2, visible.Width + 2 * grow + 2];
+        var (rows, columns) = (shape.GetLength(0), shape.GetLength(1));
+        for (var y = 0; y < visible.Height; y++)
+            for (var x = 0; x < visible.Width; x++)
+            {
+                if (layer.Image.At(visible.Left + x, visible.Top + y)[3] == 0) continue;
+                for (var dy = -grow; dy <= grow; dy++)
+                    for (var dx = -grow; dx <= grow; dx++)
+                        if (dx * dx + dy * dy <= grow * grow) shape[y + dy + grow + 1, x + dx + grow + 1] = true;
+            }
+
+        var (minX, minY, maxX, maxY) = (int.MaxValue, int.MaxValue, int.MinValue, int.MinValue);
+        for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+            {
+                if (!shape[row, column]) continue;
+                var (x, y) = (left + column, top + row);
+                if (limit is { } box && ((x < box.Left && box.Left > 0) || (y < box.Top && box.Top > 0) || (x >= box.Right && box.Right < Width) || (y >= box.Bottom && box.Bottom < Height)))
+                    shape[row, column] = false;
+                else (minX, minY, maxX, maxY) = (Math.Min(minX, x), Math.Min(minY, y), Math.Max(maxX, x), Math.Max(maxY, y));
+            }
+        if (maxX < minX) throw new CliError($"no part of the shape is in box {limit}");
+        var missing = new[] { ("left", -minX), ("top", -minY), ("right", maxX + 1 - Width), ("bottom", maxY + 1 - Height) }.Where(s => s.Item2 > 0).Select(s => $" --{s.Item1} {s.Item2}").ToArray();
+        if (missing.Length > 0) throw new CliError($"the shape sticks out of the {Width}x{Height} sprite; first make room with \"pngcli resize <file>{string.Concat(missing)}\", then add the same left and top to the x,y of a --box");
+
+        return Append(added, Enumerable.Range(minY - top, maxY - minY + 1)
+            .Select(row => string.Concat(Enumerable.Range(minX - left, maxX - minX + 1).Select(column =>
+                !shape[row, column] ? Grid.Transparent
+                : shape[row - 1, column] && shape[row + 1, column] && shape[row, column - 1] && shape[row, column + 1] ? fillCharacter : outlineCharacter)))
+            .Prepend($"layer {name} at {minX},{minY}"));
+
+        uint ColorOf(string text) => Grid.ParseColor(text) is { } color && (color & 0xFF) != 0 ? color
+            : throw new CliError($"expected a character of the sprite, or a color as RRGGBB or RRGGBBAA that isn't fully transparent: \"{text}\"");
+        char CharacterOf(string text) => text.Length != 1 ? characters[ColorOf(text)]
+            : colors.ContainsKey(text[0]) ? text[0] : throw new CliError($"\"{text}\" has no color in the sprite; add it below \"{Grid.ColorsLine}\", or give the color itself as RRGGBB");
+    }
+
+    /// <summary>This sprite's text with pixels added to its sides, or taken away, and every layer where it was in the picture.</summary>
+    public string Resized(int left, int top, int right, int bottom)
+    {
+        var (width, height) = (Width + left + right, Height + top + bottom);
+        if (width is < 1 or > Image.MaxSide || height is < 1 or > Image.MaxSide) throw new CliError($"the sprite would be {width}x{height}; each side has to be 1 to {Image.MaxSide}");
+        foreach (var layer in Layers)
+            if (layer.Image.Visible(layer.Image.Whole) is { } box && new Box(layer.X + box.Left + left, layer.Y + box.Top + top, box.Width, box.Height) is var moved
+                && (moved.Left < 0 || moved.Top < 0 || moved.Right > width || moved.Bottom > height))
+                throw new CliError($"layer \"{layer.Name}\" would be cut off: its visible pixels would take up {moved} of {width}x{height}; take away less, or erase or move those pixels first");
+
+        var lines = text.Split('\n');
+        var size = Array.FindIndex(lines, l => Grid.Words(l).Length > 0);
+        Change(size, 1, $"{width},{height}");
+        if ((left, top) != (0, 0))
+            foreach (var layer in Layers) Change(layer.Line - 1, 3, $"{(long)layer.X + left},{(long)layer.Y + top}");
+        return string.Join('\n', lines);
+
+        // Only the word itself, so that the spaces around it stay.
+        void Change(int line, int word, string value)
+        {
+            var old = Grid.Words(lines[line])[word];
+            var start = lines[line].LastIndexOf(old, StringComparison.Ordinal);
+            lines[line] = lines[line][..start] + value + lines[line][(start + old.Length)..];
+        }
+    }
+
+    void CheckNewName(string name)
+    {
+        if (Grid.Words(name) is not [var word] || word != name) throw new CliError($"a layer's name is one word, such as left-arm: \"{name}\"");
+        if (Layers.Find(l => l.Name == name) is { } other) throw new CliError($"there already is a layer \"{name}\", on line {other.Line}; use another name, or delete that layer from the file first");
+    }
+
+    /// <summary>Gives the colors that have no character yet a free one, and returns their lines for the file.</summary>
+    string[] AddCharacters(Dictionary<uint, char> characters, IEnumerable<uint> wanted)
+    {
+        var added = wanted.Where(c => !characters.ContainsKey(c)).ToArray();
         CheckColors(colors.Count - 1 + added.Length, "with this layer the sprite");
         foreach (var (color, character) in added.Zip(Grid.Characters.Where(c => !colors.ContainsKey(c)))) characters[color] = character;
+        return [.. added.Select(c => ColorLine(characters[c], c))];
+    }
 
+    /// <summary>The text with colors added below the others and a layer added at the end.</summary>
+    string Append(string[] colorLines, IEnumerable<string> layerLines)
+    {
         var newLine = text.Contains("\r\n") ? "\r\n" : "\n";
         var lines = text.Split('\n').ToList();
         var end = lines[lastColorLine - 1].EndsWith('\r') ? "\r" : "";
-        lines.InsertRange(lastColorLine, added.Select(c => ColorLine(characters[c], c) + end));
+        lines.InsertRange(lastColorLine, colorLines.Select(l => l + end));
         var result = string.Join('\n', lines);
         if (!result.EndsWith('\n')) result += newLine;
-        return result + newLine + string.Join(newLine, LayerLines(name, image, visible, (int)left, (int)top, characters)) + newLine;
+        return result + newLine + string.Join(newLine, layerLines) + newLine;
     }
 
     static void CheckColors(int count, string what)

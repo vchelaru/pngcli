@@ -25,7 +25,10 @@ The text is the source and the PNG is made from it. Recoloring or moving the hat
 
 ```
 pngcli sprite Sheet.png head.sprite --box 0,0,32,48
-pngcli layer head.sprite hat.png hat --at 4,0
+pngcli resize head.sprite --left 2 --top 12 --right 2
+pngcli layer head.sprite hat.png hat --at 6,0
+pngcli shape head.sprite base helmet --outline 27212A --fill 8E9CAE --box 0,0,36,34
+pngcli diff Sheet.png:0,0,32,48 head.sprite#base:2,12,32,48
 pngcli preview look.png --view "Before=Sheet.png:0,0,32,48" --view "After=head.sprite"
 pngcli draw head.sprite head.png
 ```

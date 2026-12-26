@@ -5,9 +5,7 @@ static class PixelsCommand
     public static string Run(string[] argv)
     {
         var args = new Arguments("pixels", argv, 1, "box");
-        var image = Image.Read(args.Positional[0]);
-        var box = args.Get("box") is { } area ? Box.Parse(area) : image.Whole;
-        box.CheckInside(image, args.Positional[0]);
-        return Grid.Print(image, box);
+        var picture = Picture.Read(args.Positional[0], args.Get("box"));
+        return Grid.Print(picture.Image, picture.Box, picture.Characters);
     }
 }

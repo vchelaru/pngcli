@@ -77,6 +77,15 @@ public class PreviewTests
         string Row(int top) => string.Concat(Enumerable.Range(0, 5).Select(i => at(Left + i * 2, top + 2) == 0xFFFFFFFF ? '#' : '.'));
     }
 
+    [Fact]
+    public void LettersGoBelowTheLineAndTheirBowlsAreAsHighAsOtherLetters()
+    {
+        var at = Show("--view", $"apgqy={WritePng(1, Red)}", "--zoom", "1");
+        Assert.Equal(["..............................", "..............................", ".###..####...####..####.#...#.", "....#.#...#.#...#.#...#.#...#.",
+            ".####.#...#.#...#.#...#.#...#.", "#...#.#...#.#...#.#...#.#...#.", ".####.####...####..####..####.", "......#.........#.....#.....#.", "......#......###......#..###.."],
+            Enumerable.Range(0, 9).Select(y => string.Concat(Enumerable.Range(0, 30).Select(x => at(Left + x * 2, 16 + y * 2) == 0xFFFFFFFF ? '#' : '.'))));
+    }
+
     [Theory]
     [InlineData(10, 10), InlineData(300, 6), InlineData(1900, 1)]
     public void WithoutZoomItIsTheMostThatFitsUpTo10(int width, int zoom)
@@ -104,7 +113,7 @@ public class PreviewTests
     [InlineData("A=IMAGE:0,0,1", "expected x,y,w,h in whole pixels, with w and h above 0: 0,0,1")]
     [InlineData("A=IMAGE@4", "expected x,y in whole pixels: 4")]
     [InlineData("A=IMAGE@0,0:0,0,1,1", "expected x,y in whole pixels: 0,0:0,0,1,1")]
-    [InlineData("A=IMAGE 4,4", ":x,y,w,h@x,y, with the box and the position optional")]
+    [InlineData("A=IMAGE 4,4", ":x,y,w,h, with what follows the file optional")]
     [InlineData("A=IMAGE:0,0,3,1", "box 0,0,3,1 is outside the 2x1 image")]
     [InlineData("A=IMAGE + IMAGE@2147483647,0", "each view is 2147483649x1 pixels, so show a smaller box, fewer views")]
     public void RefusesABadViewAndWritesNothing(string view, string message)

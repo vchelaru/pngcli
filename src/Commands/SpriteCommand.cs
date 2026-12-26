@@ -8,9 +8,7 @@ static class SpriteCommand
         var (file, output) = (args.Positional[0], args.Positional[1]);
         if (!Sprite.IsSprite(output)) throw new CliError($"the output must be a {Sprite.Extension}: {output}");
         CheckNew(output);
-        var image = Image.Read(file);
-        var box = args.Get("box") is { } area ? Box.Parse(area) : image.Whole;
-        box.CheckInside(image, file);
+        var (_, image, box, _) = Picture.Read(file, args.Get("box"));
         var text = Sprite.Create(image, box);
         File.WriteAllText(output, text);
         var (colors, hidden) = Grid.Count(image, box);

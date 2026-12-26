@@ -9,18 +9,29 @@ static class Grid
     public const char Transparent = '.';
     public const string ColorsLine = "colors:";
     const string Note = "note:";
+    /// <summary>In front of the lines that number the columns, where a row has its number.</summary>
+    const string ColumnMark = "x";
 
     /// <summary>Every printable ASCII character but "." and the space, the easiest to read first.</summary>
     public const string Characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#@$%&*+=?!<>/\\|^~-_:;,(){}[]'\"`";
 
-    public static string Print(Image image, Box box)
+    /// <param name="given">Characters that some colors already have in a sprite. The grid uses them, and leaves them alone for other colors while it can.</param>
+    public static string Print(Image image, Box box, Dictionary<uint, char> given)
     {
         var (counts, hidden) = Count(image, box);
         if (counts.Length > Characters.Length)
             throw new CliError($"{box} has {counts.Length} colors, and a grid can show {Characters.Length}; print a smaller --box");
-        var characters = counts.Select((c, i) => (c.Color, Characters[i])).ToDictionary();
+        var characters = counts.Where(c => given.ContainsKey(c.Color)).ToDictionary(c => c.Color, c => given[c.Color]);
+        var free = Characters.Except(characters.Values).OrderBy(given.ContainsValue).ToArray();
+        foreach (var (color, character) in counts.Select(c => c.Color).Where(c => !characters.ContainsKey(c)).ToArray().Zip(free)) characters[color] = character;
+
         var numberWidth = $"{box.Bottom - 1}".Length;
         var text = new StringBuilder($"box {box}\n");
+        // Each column's number reads from top to bottom.
+        var digits = $"{box.Right - 1}".Length;
+        for (var digit = 0; digit < digits; digit++)
+            text.Append(ColumnMark.PadLeft(numberWidth)).Append(' ')
+                .Append(string.Concat(Enumerable.Range(box.Left, box.Width).Select(x => $"{x}".PadLeft(digits, '0')[digit]))).Append('\n');
         for (var y = box.Top; y < box.Bottom; y++)
         {
             text.Append($"{y}".PadLeft(numberWidth)).Append(' ');
@@ -74,7 +85,7 @@ static class Grid
             if (words.Length == 0) { if (rows.Count > 0 && blankLine == 0) blankLine = line; continue; }
             if (inColors) { if (words[0] != Note) AddColor(colors, words, file, line); continue; }
             if (words is [ColorsLine]) { inColors = true; continue; }
-            if (words is ["box", _] && rows.Count == 0) continue;
+            if (words is ["box" or ColumnMark, _] && rows.Count == 0) continue;
             if (words is ["size", _] && rows.Count == 0) throw Error(file, line, $"this is a sprite or a sheet, not a plain grid; its name has to end in {Sprite.Extension} or {SpriteSheet.Extension}");
 
             AddRow(rows, words, blankLine, file, line);
@@ -103,13 +114,17 @@ static class Grid
     /// <summary>Adds the color of a line below "colors:". Whatever follows the color, such as the count Print adds or a name, is ignored.</summary>
     public static void AddColor(Dictionary<char, uint> colors, string[] words, string file, int line)
     {
-        if (words.Length < 2 || words[0].Length != 1 || words[1].Length is not (6 or 8)
-            || !uint.TryParse(words[1], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color))
+        if (words.Length < 2 || words[0].Length != 1 || ParseColor(words[1]) is not { } color)
             throw Error(file, line, "expected a character and its color as RRGGBB or RRGGBBAA, such as \"A FF8800\"");
         if (words[0][0] == Transparent) throw Error(file, line, $"\"{Transparent}\" is always transparent; use another character");
-        if (words[1].Length == 8 && (color & 0xFF) == 0) throw Error(file, line, $"{words[1]} is fully transparent, so \"{words[0]}\" would draw nothing; use \"{Transparent}\" for transparent pixels");
-        if (!colors.TryAdd(words[0][0], words[1].Length == 6 ? color << 8 | 0xFF : color)) throw Error(file, line, $"\"{words[0]}\" already has a color");
+        if ((color & 0xFF) == 0) throw Error(file, line, $"{words[1]} is fully transparent, so \"{words[0]}\" would draw nothing; use \"{Transparent}\" for transparent pixels");
+        if (!colors.TryAdd(words[0][0], color)) throw Error(file, line, $"\"{words[0]}\" already has a color");
     }
+
+    /// <summary>A color written as RRGGBB or RRGGBBAA, or null.</summary>
+    public static uint? ParseColor(string text) => text.Length is 6 or 8 && uint.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color)
+        ? text.Length == 6 ? color << 8 | 0xFF : color
+        : null;
 
     public static Image Paint(List<(int Line, string Pixels)> rows, Dictionary<char, uint> colors, string file)
     {

@@ -46,7 +46,7 @@ public class SheetTests
         Assert.Equal([Clear, Red, Red, Blue, Clear, Clear], Draw(WriteSheet("size 3,2\n\nred.sprite at 1,0\nmy art/blue at 9.png at 0,1\n")));
 
     [Fact]
-    public void OtherCommandsReadASheet() => Assert.Contains("0,0,3,1\n0 AA.\n", Cli.Run("pixels", WriteSheet("size 3,1\nred.sprite at 0,0")));
+    public void OtherCommandsReadASheet() => Assert.Contains("0,0,3,1\nx 012\n0 AA.\n", Cli.Run("pixels", WriteSheet("size 3,1\nred.sprite at 0,0")));
 
     [Theory]
     [InlineData("size 3,2\nred.sprite at 0,0\nred.sprite at 1,0", "line 3: red.sprite would take up 1,0,2,1, which overlaps red.sprite at 0,0,2,1, on line 2")]

@@ -10,6 +10,8 @@ static class Cli
         ["draw"] = DrawCommand.Run,
         ["sprite"] = SpriteCommand.Run,
         ["layer"] = LayerCommand.Run,
+        ["shape"] = ShapeCommand.Run,
+        ["resize"] = ResizeCommand.Run,
         ["cut"] = CutCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,

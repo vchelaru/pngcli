@@ -6,7 +6,7 @@ static class PreviewCommand
 {
     /// <summary>Longest side of a picture. A bigger one gets shrunk when it is looked at, and pixels blur or vanish.</summary>
     const int MaxSide = 2000;
-    const int DefaultZoom = 10, TextScale = 2, TitleHeight = (PixelFont.Height + 3) * TextScale, Gap = 16;
+    const int DefaultZoom = 10, TextScale = 2, TitleHeight = (PixelFont.Height + 1) * TextScale, Gap = 16;
 
     /// <param name="Box">The part of the image to show.</param>
     /// <param name="X">Where the left edge of that part goes.</param>
@@ -62,19 +62,14 @@ static class PreviewCommand
         return new(title, [.. text[(equals + 1)..].Split(" + ").Select(l => ParseLayer(l.Trim()))]);
     }
 
-    /// <summary>A file, then the box of it to show as ":x,y,w,h" and where it goes as "@x,y", both optional.</summary>
+    /// <summary>A file, then a layer of it as "#name", the box to show as ":x,y,w,h" and where that goes as "@x,y", all optional.</summary>
     static Layer ParseLayer(string text)
     {
-        var end = new[] { ".png", Sprite.Extension, SpriteSheet.Extension }.Max(e => text.LastIndexOf(e, StringComparison.OrdinalIgnoreCase) is >= 0 and var i ? i + e.Length : -1);
+        var end = Picture.FileEnd(text);
         if (end < 0) throw new CliError($"expected a .png, {Sprite.Extension} or {SpriteSheet.Extension} file: \"{text}\"");
-        var (file, rest) = (text[..end], text[end..]);
-
-        var (x, y) = (0, 0);
-        if (rest.IndexOf('@') is >= 0 and var at) ((x, y), rest) = (Box.ParsePoint(rest[(at + 1)..]), rest[..at]);
-        Box? part = rest == "" ? null : rest[0] == ':' ? Box.Parse(rest[1..]) : throw new CliError($"expected {file}:x,y,w,h@x,y, with the box and the position optional, and \" + \" before another image: {text}");
-        var image = Image.Read(file);
-        var box = part ?? image.Whole;
-        box.CheckInside(image, file);
-        return new(file, image, box, x, y);
+        var at = text.IndexOf('@', end);
+        var (x, y) = at < 0 ? (0, 0) : Box.ParsePoint(text[(at + 1)..]);
+        var picture = Picture.Read(at < 0 ? text : text[..at]);
+        return new(picture.File, picture.Image, picture.Box, x, y);
     }
 }

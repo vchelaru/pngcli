@@ -1,13 +1,14 @@
 namespace PngCli;
 
-/// <summary>A 5x7 pixel font for printable ASCII. Other characters show as "?".</summary>
+/// <summary>A pixel font for printable ASCII, 5 wide and 7 high, with 2 more rows for the letters that go below the line. Other characters show as "?".</summary>
 static class PixelFont
 {
-    public const int Height = 7;
+    public const int Height = 9;
+    const string BelowLine = "gpqy";
     /// <summary>A character and the gap after it.</summary>
     public const int Advance = 6;
 
-    // Five columns per character from the space on, a byte each, with the top pixel in the lowest bit.
+    // Five columns per character from the space on, a byte each, with the top pixel in the lowest bit. The letters in BelowLine start 2 rows lower.
     static readonly byte[] Columns = Convert.FromHexString(
         "0000000000" + "00005F0000" + "0007000700" + "147F147F14" + "242A7F2A12" + "2313086462" + "3649562050" + "0005030000" + //  !"#$%&'
         "001C224100" + "0041221C00" + "2A1C7F1C2A" + "08083E0808" + "0050300000" + "0808080808" + "0060600000" + "2010080402" + // ()*+,-./
@@ -17,10 +18,10 @@ static class PixelFont
         "7F0808087F" + "00417F4100" + "2040413F01" + "7F08142241" + "7F40404040" + "7F020C027F" + "7F0408107F" + "3E4141413E" + // HIJKLMNO
         "7F09090906" + "3E4151215E" + "7F09192946" + "4649494931" + "01017F0101" + "3F4040403F" + "1F2040201F" + "3F4038403F" + // PQRSTUVW
         "6314081463" + "0708700807" + "6151494543" + "007F414100" + "0204081020" + "0041417F00" + "0402010204" + "4040404040" + // XYZ[\]^_
-        "0001020400" + "2054545478" + "7F48444438" + "3844444420" + "384444487F" + "3854545418" + "087E090102" + "0C5252523E" + // `abcdefg
+        "0001020400" + "2054545478" + "7F48444438" + "3844444420" + "384444487F" + "3854545418" + "087E090102" + "0E5151513F" + // `abcdefg
         "7F08040478" + "00447D4000" + "2040443D00" + "7F10284400" + "00417F4000" + "7C04180478" + "7C08040478" + "3844444438" + // hijklmno
-        "7C14141408" + "081414187C" + "7C08040408" + "4854545420" + "043F444020" + "3C4040207C" + "1C2040201C" + "3C4030403C" + // pqrstuvw
-        "4428102844" + "0C5050503C" + "4464544C44" + "0008364100" + "00007F0000" + "0041360800" + "0804081008");                  // xyz{|}~
+        "7F1111110E" + "0E1111117F" + "7C08040408" + "4854545420" + "043F444020" + "3C4040207C" + "1C2040201C" + "3C4030403C" + // pqrstuvw
+        "4428102844" + "0F5050503F" + "4464544C44" + "0008364100" + "00007F0000" + "0041360800" + "0804081008");                  // xyz{|}~
 
     public static int Width(string text) => text.Length * Advance - 1;
 
@@ -28,6 +29,7 @@ static class PixelFont
     {
         var column = x % Advance;
         var c = text[x / Advance] is >= ' ' and <= '~' and var known ? known : '?';
-        return column < 5 && (Columns[(c - ' ') * 5 + column] >> y & 1) != 0;
+        if (BelowLine.Contains(c)) y -= 2;
+        return column < 5 && y >= 0 && (Columns[(c - ' ') * 5 + column] >> y & 1) != 0;
     }
 }

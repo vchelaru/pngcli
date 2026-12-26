@@ -39,7 +39,7 @@ class Image(int width, int height, byte[] pixels)
     }
 
     /// <summary>The longest side a file can ask for.</summary>
-    const int MaxSide = 16384;
+    public const int MaxSide = 16384;
 
     public static (int Width, int Height) ParseSize(string text, string file, int line)
     {

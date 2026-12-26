@@ -16,14 +16,22 @@ public class GridTests
 
     [Fact]
     public void PixelsPrintsTheGridAndItsColors() => Assert.Equal(
-        "box 0,0,3,2\n0 AA.\n1 .BA\ncolors:\nA FF0000 3\nB 0000FF80 1", Cli.Run("pixels", WritePng(3, Red, Red, Clear, Clear, Glass, Red)));
+        "box 0,0,3,2\nx 012\n0 AA.\n1 .BA\ncolors:\nA FF0000 3\nB 0000FF80 1", Cli.Run("pixels", WritePng(3, Red, Red, Clear, Clear, Glass, Red)));
 
     [Fact]
     public void ABoxKeepsTheImagesRowNumbers()
     {
         var pixels = new uint[22];
         pixels[19] = Red;
-        Assert.Equal("box 1,8,1,3\n 8 .\n 9 A\n10 .\ncolors:\nA FF0000 1", Cli.Run("pixels", WritePng(2, pixels), "--box", "1,8,1,3"));
+        Assert.Equal("box 1,8,1,3\n x 1\n 8 .\n 9 A\n10 .\ncolors:\nA FF0000 1", Cli.Run("pixels", WritePng(2, pixels), "--box", "1,8,1,3"));
+    }
+
+    [Fact]
+    public void ColumnNumbersReadFromTopToBottom()
+    {
+        var png = WritePng(12, [.. Enumerable.Repeat(Red, 12)]);
+        Assert.StartsWith("box 8,0,4,1\nx 0011\nx 8901\n0 AAAA\n", Cli.Run("pixels", png, "--box", "8,0,4,1"));
+        Assert.Equal(12, RoundTrip(png).Length);
     }
 
     [Fact]

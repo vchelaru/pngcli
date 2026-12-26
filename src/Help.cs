@@ -9,17 +9,23 @@ static class Help
     static readonly CommandHelp[] Commands =
     [
         new("pixels",
-            "Print a PNG, or a box of it, as a character grid with the color of each character",
-            "pngcli pixels <file.png> [--box x,y,w,h]",
+            "Print an image, one layer or a box of it as a character grid with the color of each character",
+            "pngcli pixels <image> [--box x,y,w,h]",
             """
-            Save the output to a file, edit it, and "pngcli draw" turns it back into a PNG. The first line gives the box; each row
-            starts with its y in the image. "." is a transparent pixel. Below "colors:", each line is a character, its color as
+            Save the output to a file, edit it, and "pngcli draw" turns it back into a PNG. The first line gives the box. The
+            "x" lines number the columns, read from top to bottom, and each row starts with its y, both counted in the whole image.
+            <image> is a .png, .sprite or .sheet. art.sprite#hat is only the layer "hat" of a sprite, hidden or not, in a picture as
+            big as the sprite, so its numbers are positions in the sprite. A sprite's colors keep the characters they have in the
+            file; of two characters with the same color, the first is printed. "." is a transparent pixel. Below "colors:", each line is a character, its color as
             RRGGBB (or RRGGBBAA when it is partly transparent) and its pixel count, most common first.
             A color hidden in a fully transparent pixel is left out, and a last line says so.
             A grid can show 93 colors. An area with more is refused; print a smaller box.
             --box x,y,w,h   In pixels from the top-left corner. It must be inside the image. Default: the whole image.
             """,
-            "pngcli pixels Sheet.png --box 0,0,32,48 > head.txt"),
+            """
+            pngcli pixels Sheet.png --box 0,0,32,48 > head.txt
+              pngcli pixels head.sprite#hat --box 4,0,24,12
+            """),
         new("draw",
             "Turn a sprite, a sheet or a character grid into a PNG",
             "pngcli draw <art.sprite | art.sheet | grid.txt> <out.png>",
@@ -36,8 +42,8 @@ static class Help
               B FFFFFF80 glass
 
             "." is always transparent. Any other character without a space can be a pixel once it has a color below "colors:", written
-            RRGGBB or RRGGBBAA, not fully transparent; the rest of that line is ignored. The numbers in front of rows and the "box" line are optional and
-            ignored, so rows can be added or removed without renumbering. The picture is as wide and high as the grid.
+            RRGGBB or RRGGBBAA, not fully transparent; the rest of that line is ignored. The numbers in front of rows, the "box" line and
+            the "x" lines are optional and ignored, so rows and columns can be added or removed without renumbering. The picture is as wide and high as the grid.
             A row of another width or a character without a color is refused with its line number, and nothing is written.
             Prints one line of JSON with the picture's width and height.
             """,
@@ -46,7 +52,8 @@ static class Help
             "Make a .sprite, a text file with layers to edit and keep in git, from a PNG or a box of it",
             "pngcli sprite <file.png> <out.sprite> [--box x,y,w,h]",
             """
-            The picture becomes one layer, "base". From then on, edit the text of the file:
+            The picture becomes one layer, "base", cropped to what is visible, so its position is often not 0,0; the size stays that of
+            the picture. From then on, edit the text of the file:
 
               size 8,6
 
@@ -69,7 +76,10 @@ static class Help
             its rows goes. Its name is one word. " hidden" at the end of its line leaves it out of the picture.
             All layers share the colors. "." is transparent, and any other character without a space can be a color, written RRGGBB
             or RRGGBBAA; what follows it on the line is ignored, so it can be a name. Recolor by changing the color, move by changing
-            the position, and add, delete or reorder whole layers. No command changes a character's meaning later.
+            the position, and add, delete or reorder whole layers. No command changes a character's color or takes it away later.
+            Two characters can have the same color. Give a part its own, even if it looks the same now, to recolor it alone later.
+            "resize" changes the size and keeps every layer in its place. "shape" makes a new layer that fits around another.
+            To see or compare one layer, write art.sprite#hat where a command takes an image, as in "pixels", "diff" and "preview".
             Every command that reads a PNG reads a .sprite or a .sheet too, and "draw" writes it as a PNG.
             A row of another width, a character without a color, a layer name used twice and visible pixels outside the size are
             refused with their line number. So is a picture with more than 93 colors; keep that one as a PNG.
@@ -84,13 +94,38 @@ static class Help
             "pngcli layer <file.sprite> <image.png> <name> [--box x,y,w,h] [--at x,y]",
             """
             Changes the .sprite itself, and only by adding lines: the layer at the end, and the colors the sprite doesn't have yet
-            below its others. To put the layer further back, move its lines up in the file.
+            below its others. A color it does have uses its character, the first one if there are more. To put the layer further back, move its lines up in the file.
             --box x,y,w,h   The part of the image to use. Default: the whole image.
             --at x,y        Where the top-left corner of the image or box goes in the sprite. Default: 0,0. The layer is cropped to
                             what is visible, so its own position can be further in.
             Prints one line of JSON: layer (the x,y,w,h it takes up) and line (its first line in the file).
             """,
             "pngcli layer head.sprite hat.png hat --at 4,0"),
+        new("shape",
+            "Add a layer to a .sprite that fits around another layer, such as a helmet around a head",
+            "pngcli shape <file.sprite> <layer> <new-layer> --outline <color> --fill <color> [--grow <n>] [--box x,y,w,h]",
+            """
+            Takes everything visible in <layer>, grows it, and adds it in front as a one pixel wide outline with a fill, to draw the
+            details into. Like "layer", it only adds lines to the file.
+            --outline <color>, --fill <color>   A character the sprite has, or RRGGBB or RRGGBBAA. A color the sprite has uses its
+                            character. A fill of "." leaves only the outline.
+            --grow <n>      Pixels to grow on every side, from 0 to 64. The outline is the outer one of them. Default: 1.
+            --box x,y,w,h   The part of the sprite to stay in, such as the top half of the head. The outline follows its sides.
+                            A side at the edge of the sprite is no limit.
+            A shape that sticks out of the sprite is refused with the "resize" that makes room.
+            Prints one line of JSON: layer (the x,y,w,h it takes up) and line (its first line in the file).
+            """,
+            "pngcli shape head.sprite head helmet --grow 2 --outline K --fill 8E9CAE --box 0,0,36,24"),
+        new("resize",
+            "Add or take away space on any side of a .sprite, with every layer staying where it is in the picture",
+            "pngcli resize <file.sprite> [--left <n>] [--top <n>] [--right <n>] [--bottom <n>]",
+            """
+            Each is the number of pixels to add on that side; a negative number takes them away. Changes the size line of the file
+            and, when the left or top changes, the position of each layer. Cutting off visible pixels is refused.
+            Prints one line of JSON: width, height and before (the x,y,w,h that the old picture takes up now). To check that a layer
+            is unchanged: pngcli diff old.sprite#head new.sprite#head:<before>
+            """,
+            "pngcli resize head.sprite --top 12 --left 2 --right 2"),
         new("cut",
             "Cut a sheet PNG into .sprite files, and make the .sheet that puts them back together",
             "pngcli cut <sheet.png> <boxes.txt> <out.sheet>",
@@ -129,21 +164,26 @@ static class Help
             """,
             "pngcli place Sheet.png head.png NewSheet.png --at 0,0"),
         new("diff",
-            "Count the pixels that differ between two PNGs of the same size",
-            "pngcli diff <a.png> <b.png> [--out <diff.png>]",
+            "Count the pixels that differ between two images, layers or boxes of the same size",
+            "pngcli diff <a> <b> [--out <diff.png>]",
             """
+            Each is a .png, .sprite or .sheet, then optionally a layer of the sprite and the box to compare: art.sprite#head:x,y,w,h.
+            A layer is a picture as big as its sprite with nothing else in it, hidden or not.
             Fully transparent pixels are the same whatever color they hold. Prints one line of JSON: different (count) and bounds
-            (x,y,w,h, or null when nothing differs).
-            --out <diff.png>   Also write a.png at a quarter of its opacity, with the pixels that differ in solid magenta.
+            (x,y,w,h in <a>, or null when nothing differs).
+            --out <diff.png>   Also write <a> at a quarter of its opacity, with the pixels that differ in solid magenta.
             """,
-            "pngcli diff Sheet.png NewSheet.png --out diff.png"),
+            """
+            pngcli diff Sheet.png NewSheet.png --out diff.png
+              pngcli diff Sheet.png:0,0,32,48 head.sprite#head:2,12,32,48
+            """),
         new("preview",
-            "Enlarge PNGs in one titled picture to look at, side by side or on top of each other",
+            "Enlarge images in one titled picture to look at, side by side or on top of each other",
             "pngcli preview <out.png> --view \"<title>=<image>[ + <image>]...\"... [--zoom <n>]",
             """
             For looking at only; never use the picture as game art. Gray squares show through where a view is transparent.
-            --view <title>=<image>   Repeatable. An image is a file, a PNG, .sprite or .sheet, optionally followed by the box of it to show and where that
-                                     goes: Sheet.png:x,y,w,h@x,y. Without a box it is the whole file, and without a position it
+            --view <title>=<image>   Repeatable. An image is a .png, .sprite or .sheet, optionally followed by a layer of the
+                                     sprite, the box to show and where that goes: art.sprite#hat:x,y,w,h@x,y. Without a box it is the whole file, and without a position it
                                      goes at 0,0. Further images after " + " are blended on top, so list what is behind first. A
                                      position can be negative, such as a hat's that sticks out above the head.
             --zoom <n>               Picture pixels per image pixel. Default: 10, or the most that fits.
@@ -172,7 +212,7 @@ static class Help
             Commands:
             {list}
 
-            Art to keep working on: make a .sprite with "sprite" and "layer", edit its text, "preview" it and look, then "draw" the PNG.
+            Art to keep working on: make a .sprite with "sprite", add parts with "layer" or "shape", edit its text, "preview" it and look, then "draw" the PNG.
             A whole sprite sheet: "cut" it into sprites once, edit those, and "draw" the .sheet.
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             """.ReplaceLineEndings("\n");

@@ -105,7 +105,7 @@ public class SpriteTests
     public void OtherCommandsReadASprite()
     {
         var sprite = Write(Bars);
-        Assert.Contains("0,0,4,2\n0 ..", Cli.Run("pixels", sprite));
+        Assert.Contains("0,0,4,2\nx 0123\n0 ..", Cli.Run("pixels", sprite));
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", sprite, WritePng(4, Draw(Bars))));
         Assert.EndsWith("\"area\":\"0,0,2,1\"}", Cli.Run("preview", NewPath(), "--view", $"A={sprite}:0,1,2,1 + {sprite}:0,0,1,1@1,0"));
         Assert.Equal("{\"rect\":\"0,0,4,2\",\"covered\":0}", Cli.Run("place", WritePng(4, new uint[8]), sprite, NewPath()));

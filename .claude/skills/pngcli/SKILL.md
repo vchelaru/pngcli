@@ -5,17 +5,20 @@ description: "pngcli, the command-line tool for drawing, layering, pasting, comp
 
 # pngcli
 
-Run `pngcli --help`, then `pngcli <command> --help` before using a command; the help is the only command reference. When a PNG job takes many calls or a one-off script, add the missing command or option first, with a help entry and a test, then use it.
+Run `pngcli --help`, then `pngcli <command> --help` before using a command; the help is the only command reference. When a job takes many calls or a one-off script, a command is missing: add it to the source, https://github.com/vchelaru/pngcli, with a help entry and a test, then use it. If you may not change that repository, finish the job and say which command was missing.
 
 ## Working rules
 
 - **Keep art as a `.sprite`, with a layer for each part that may change on its own**, such as the hat apart from the head. Edit its text, commit it, and `draw` the PNG from it; never make it again from the PNG, which has no layers. `pngcli sprite --help` describes the file.
+- **Start a part that has to fit, such as a helmet, with `shape`**, which makes a layer from the outline of another one, then draw the details into its rows. When there is no room, `resize` the sprite first; it keeps every layer in its place.
+- **Give each part its own color characters**, even for a color another part has. Two characters may share a color, and only then can one part be recolored alone. `layer` and `shape` reuse a character the sprite has, so add yours to the list first and pass it to `shape`.
+- **To work on one layer, write `art.sprite#hat`** for `pixels`, `diff` and `preview`. `pixels` numbers the rows and columns, so don't count them by hand.
 - **Work in a loop: edit, preview, look.** `preview` before and after in one picture and open that picture. Repeat until it looks right; a grid that reads well can still look wrong.
 - **For a one-time change to a PNG, use a plain grid:** save `pixels --box` to a file, edit the rows, and `draw` it.
 - **Look at a sprite where it will be used**, such as a hat on the head: `preview` with `+` between the images, back to front.
 - **For a sheet that keeps changing, `cut` it once and edit the sprites**, then `draw` the `.sheet`. Take the boxes from what uses the sheet, such as its animation files, and check `outsidePixels`: art in no box is missing from the new sheet.
 - **To put a sprite into a sheet that is only a PNG**, `place` it with `--at` set to the box's x,y.
-- **Check every edit** with `diff --out` against the original, and look at the picture. The bounds show at once when an edit went outside the sprite.
-- **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite` they stay.
+- **Check every edit** with `diff --out` against the original, and look at the picture. For a sprite, diff the layers that should not have changed. The bounds show at once when an edit went outside the sprite.
+- **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite`, and in a grid printed from one, they stay.
 - **`place` replaces, transparent pixels included.** A new sprite that is smaller than the old one leaves the old one's edges around it, so keep the box the same size.
 - **In Git Bash, write paths inside `--view` as `C:/...`.** Git Bash turns `/c/...` into a Windows path only when it starts the argument.
