@@ -1,6 +1,6 @@
 ---
 name: pngcli
-description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art, and for matching an existing art style. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies, drawing a sprite that has to look like others, drawing or checking a walk or other animation, making a GIF."
+description: "pngcli, the command-line tool for drawing, layering, pasting, comparing and previewing pixel art, and for matching an existing art style. Triggers: .sprite, .sheet and .frames files, drawing or editing a sprite, reading the pixels of a PNG, putting a sprite into a sprite sheet, checking which pixels of a PNG changed, looking at a sprite enlarged or on top of another, putting a hat or other part on every frame of an animation, taking a sprite sheet apart, listing or checking a palette, finding recolored copies, drawing a sprite that has to look like others, drawing or checking a walk or other animation, making a GIF, checking whether two pictures are mirrored or moved, counting the tiles of a tile set, checking the seams of a tile."
 ---
 
 # pngcli
@@ -32,6 +32,8 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 - **After drawing in an existing style, run `palette --only`** with a sprite of that style, to find colors that crept in.
 - **To put a sprite into a sheet that is only a PNG**, `place` it with `--at` set to the box's x,y; it takes several at once. `diff --ignore` with the same boxes then shows that nothing else changed.
 - **Check every edit** with `diff --out` against the original, and look at the picture. For a sprite, diff the layers that should not have changed. The bounds show at once when an edit went outside the sprite.
+- **To find out whether pictures or frames are the same, mirrored or moved, use `diff --relation`** with all of them at once, not `pixels` and counting. On a solid background add `--empty`.
+- **For a tile set, `tiles --grid 16,16`** lists the different tiles and their cells. `--field` with `--out` draws one next to itself, and moved by half so that its edges meet in the middle; open that picture. `--beside` and `--above` give the pixel differences where two tiles meet. The numbers don't say whether a seam is wrong: a brick edge differs on purpose.
 - **The same letter can be another color in another file.** Read the colors of both before copying rows between two. In a printed grid the letters also shift when the picture changes; in a `.sprite`, and in a grid printed from one, they stay.
 - **`place` replaces, transparent pixels included.** A new sprite that is smaller than the old one leaves the old one's edges around it, so keep the box the same size.
 - **In Git Bash, write paths inside `--view` as `C:/...`.** Git Bash turns `/c/...` into a Windows path only when it starts the argument.

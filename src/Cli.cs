@@ -28,6 +28,7 @@ static class Cli
         ["repaint"] = RepaintCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,
+        ["tiles"] = TilesCommand.Run,
         ["preview"] = PreviewCommand.Run,
         ["lineup"] = LineupCommand.Run,
         ["animate"] = AnimateCommand.Run,
