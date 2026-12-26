@@ -49,13 +49,15 @@ class Image(int width, int height, byte[] pixels)
     }
 
     /// <summary>Refuses an output that would replace an input, or can't be written.</summary>
-    public static void CheckOutput(string path, params string[] inputs)
+    public static void CheckOutput(string path, params string[] inputs) => CheckOutput(path, makesFolder: false, inputs);
+
+    public static void CheckOutput(string path, bool makesFolder, string[] inputs)
     {
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png: {path}");
         if (inputs.Any(i => Path.GetFullPath(i).Equals(Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
             throw new CliError($"{path} is one of the inputs; the output must be a new path, to copy over the original after checking it");
         var folder = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (!Directory.Exists(folder)) throw new CliError($"folder not found: {folder}");
+        if (!makesFolder && !Directory.Exists(folder)) throw new CliError($"folder not found: {folder}");
     }
 
     /// <summary>The smallest box around everything visible in an area, or null when nothing is.</summary>

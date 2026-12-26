@@ -13,7 +13,7 @@ static class CutCommand
         var (imageFile, boxFile, output) = (args.Positional[0], args.Positional[1], args.Positional[2]);
         if (!SpriteSheet.IsSheet(output)) throw new CliError($"the output must be a {SpriteSheet.Extension}: {output}");
         if (File.Exists(output)) throw new CliError($"{output} already exists; delete it first to make it anew");
-        if (args.Get("marked") is { } look) Image.CheckOutput(look, imageFile);
+        if (args.Get("marked") is { } look) Image.CheckOutput(look, makesFolder: true, [imageFile]);
         var sheet = Image.Read(imageFile);
         var isAnimation = Animation.FileEnd(boxFile) >= 0;
         var list = isAnimation ? null : new BoxList(boxFile);
@@ -57,7 +57,10 @@ static class CutCommand
         var enclosed = empty.Length == 0 ? "" : "," + SpriteCommand.Enclosed(pieces.Keys.Select(n => (n, sheet, boxes.First(b => b.Name.Equals(n, StringComparison.OrdinalIgnoreCase)).Box)), empty);
 
         if (args.Get("marked") is { } marked)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(marked))!);
             BoxesCommand.Draw(sheet, sheet.Whole, empty, [.. boxes.Select(b => b.Box)], list?.LeftOut ?? [], boxes.SelectMany(b => Empty.Enclosed(sheet, b.Box, empty))).Write(marked);
+        }
 
         // What is left once every box is blanked is in none of them.
         if (image == sheet) image = new(sheet.Width, sheet.Height, [.. sheet.Pixels]);

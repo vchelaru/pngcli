@@ -438,8 +438,9 @@ public class SheetLayoutTests
         var drawn = Ground(24, 24);
         Put(drawn, 2, 2, [.. Enumerable.Repeat(new string('k', 20), 20)]);
         Put(drawn, 16, 16, "gg");
-        var (sheet, look) = (Png(drawn), NewPath());
-        Cli.Run("cut", sheet, WriteText("hero 2,2,20,20"), NewSheet(), "--empty", "207040", "--marked", look);
+        var (sheet, folder) = (Png(drawn), NewPath(""));
+        var look = Path.Combine(folder, "look.png");
+        Cli.Run("cut", sheet, WriteText("hero 2,2,20,20"), Path.Combine(folder, "all.sheet"), "--empty", "207040", "--marked", look);
         // 4 times as big.
         Assert.Equal(2 * 16, PixelsOf(look).Count(p => p == 0xFFE600FF));
     }
