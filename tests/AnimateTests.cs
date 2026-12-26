@@ -148,6 +148,10 @@ public class AnimateTests
         // In a picture it can only be another color.
         Assert.Contains("use --covered in place of --solid", Refused(NewPath(".gif"), Bird(), wing, "--solid", "b=3,1,2,1"));
         Assert.EndsWith("solid b, moved by x,y: 0: 0,0 | 1: 0,1 (1 covered)", Animate(NewPath(".gif"), Bird(), wing, "--covered", "b=3,1,2,1"));
+        // Mostly hidden, and moved up from a place where nothing is now.
+        Assert.Contains("1: 0,-1 UNSURE (2 covered)", Animate(NewPath(".gif"), Rows("...", "RRR"), Rows("RBB", "..."), "--covered", "p=0,1,3,1"));
+        Assert.Contains("less than half of p can be seen", Animate(NewPath(".gif"), Rows("...", "RRR"), Rows("RBB", "..."), "--covered", "p=0,1,3,1"));
+        Assert.Contains("NOT FOUND", Refused(NewPath(".gif"), Rows("...", "RRR"), Rows("R..", "..."), "--covered", "p=0,1,3,1"));
         // Growing is no covering.
         Assert.Contains("1 too many", Refused(NewPath(".gif"), Bird(), Bird(1, "OOO", "layer wing at 4,2\nG"), "--covered", "beak"));
     }
@@ -170,6 +174,86 @@ public class AnimateTests
         // The second row has the same two pixels, and the beak above loses one.
         var (whole, shorter) = (WritePng(4, Red, Red, Clear, Clear, Clear, Clear, Clear, Clear, Clear, Red, Red, Clear), WritePng(4, Red, Clear, Clear, Clear, Clear, Clear, Clear, Clear, Clear, Red, Red, Clear));
         Assert.Contains("1: 0,0 CHANGED", Refused(NewPath(".gif"), whole, shorter, "--solid", "0,0,2,1"));
+    }
+
+    /// <summary>A picture of rows with "R" for red, "B" for blue and "." for empty.</summary>
+    static string Rows(params string[] rows) => WritePng(rows[0].Length, [.. string.Concat(rows).Select(c => c == 'R' ? Red : c == 'B' ? Blue : Clear)]);
+
+    [Fact]
+    public void BeingCoveredOnlyInTheFirstFrameIsNoLessWrong()
+    {
+        var (wing, free) = (Bird(more: "layer wing at 4,1\nG"), Bird());
+        Assert.Contains($"frame 1, {free}: 1 pixel of beak is behind a layer in the first frame and not here, at x,y 4,1", Refused(NewPath(".gif"), wing, free, "--solid", "beak"));
+        Assert.Contains("1 pixel of beak is behind a layer in front of it, at x,y 4,1", Refused(NewPath(".gif"), free, wing, "--solid", "beak"));
+        Assert.EndsWith("0: 0,0 (1 covered) | 1: 0,0", Animate(NewPath(".gif"), wing, free, "--covered", "beak"));
+    }
+
+    [Theory]
+    [InlineData("RR.", ".RR", "0,0,1,1", "1,0"), InlineData("RR.", ".RR", "1,0,1,1", "1,0")]
+    [InlineData("R..R...", "...R..R", "0,0,1,1", "3,0"), InlineData("R..R...", "...R..R", "3,0,1,1", "3,0")]
+    public void PartsThatLookTheSameMoveTogether(string before, string after, string part, string moved)
+    {
+        var printed = Animate(NewPath(".gif"), Rows(before), Rows(after), "--solid", part);
+        Assert.Contains($"0: 0,0 | 1: {moved}", printed);
+        Assert.DoesNotContain("UNSURE", printed);
+    }
+
+    [Fact]
+    public void APartThatChangesWhileOneLikeItComesNearerIsFound()
+    {
+        // The left one loses a pixel, and the right one goes to where it could have moved.
+        var (before, after) = (Rows("RR......RR"), Rows("R..RR....."));
+        Assert.Contains("2 places looked like 0,0,2,1 in the first frame, and here 1", Refused(NewPath(".gif"), before, after, "--solid", "0,0,2,1"));
+        // Here it lands exactly on its place.
+        Assert.Contains("2 places looked like 3,0,1,1 in the first frame, and here 1", Refused(NewPath(".gif"), Rows("R..R..."), Rows("...R..B"), "--solid", "3,0,1,1"));
+        // With --covered it can be hidden, and is only said to be unsure.
+        Assert.Contains("isn't clear which", Animate(NewPath(".gif"), Rows("R..R..."), Rows("...R..B"), "--covered", "3,0,1,1"));
+    }
+
+    [Fact]
+    public void WhereItIsNotClearWhichOneIsThePartItSaysSo()
+    {
+        // One more than before, and as near.
+        Assert.Contains("frame 1, ", Animate(NewPath(".gif"), Rows("..R.."), Rows(".R.R."), "--solid", "2,0,1,1"));
+        Assert.Contains("isn't clear which", Animate(NewPath(".gif"), Rows("..R.."), Rows(".R.R."), "--solid", "2,0,1,1"));
+        Assert.Contains("isn't clear which", Animate(NewPath(".gif"), Rows("..R.."), Rows(".R..R"), "--solid", "2,0,1,1"));
+        // As many, and either could have gone either way.
+        Assert.Contains("isn't clear which", Animate(NewPath(".gif"), Rows("R..", "...", "..R"), Rows("..R", "...", "R.."), "--solid", "0,0,1,1"));
+        // One more far away changes nothing.
+        Assert.DoesNotContain("clear", Animate(NewPath(".gif"), Rows("R......"), Rows(".R....R"), "--solid", "0,0,1,1"));
+        // More than can be told apart.
+        var dots = string.Concat(Enumerable.Repeat("R.", 100));
+        Assert.Contains("isn't clear which", Animate(NewPath(".gif"), Rows(dots), Rows("." + dots[..^1]), "--solid", "0,0,1,1"));
+    }
+
+    [Fact]
+    public void ALongWayOrARestAtTheOldPlaceIsSaid()
+    {
+        Assert.Contains("note: 0,0,1,1 is 5 pixels from where it was", Animate(NewPath(".gif"), Rows("R....."), Rows(".....R"), "--solid", "0,0,1,1"));
+        Assert.DoesNotContain("note", Animate(NewPath(".gif"), Rows("R....."), Rows("....R."), "--solid", "0,0,1,1"));
+        // Only one looks like it in each frame, but the old one is still there without a pixel.
+        Assert.Contains("note: 0,0,2,1 is 3 pixels from where it was", Animate(NewPath(".gif"), Rows("RR..."), Rows("R..RR"), "--solid", "0,0,2,1"));
+    }
+
+    [Fact]
+    public void AHiddenLayerOutsideTheSpriteMovesNothing()
+    {
+        var hidden = Bird(1, more: "layer old at -2,-1 hidden\nGG\nGG");
+        Assert.EndsWith("0: 0,0 | 1: 0,1", Animate(NewPath(".gif"), Bird(), hidden, "--solid", "beak"));
+        Assert.EndsWith("0: 0,0 | 1: 0,-1", Animate(NewPath(".gif"), hidden, Bird(), "--solid", "beak"));
+    }
+
+    [Fact]
+    public void MirroredFramesAreCheckedAsTheGameShowsThem()
+    {
+        // Two frames of 3x2 on one sheet. The second is a pixel lower on it and has one too many at the end of the red part.
+        var sheet = Path.GetFileName(Rows("RB....", "...RB.", "......", "RRB..."));
+        string Frame(int left, int top) => $$"""{"textureName":"{{sheet}}","frameLength":0.1,"leftCoordinate":{{left}},"rightCoordinate":{{left + 3}},"topCoordinate":{{top}},"bottomCoordinate":{{top + 2}},"flipHorizontal":true}""";
+        var animation = WriteText($$"""{"coordinateType":"Pixel","animationChains":[{"name":"Left","frames":[{{Frame(0, 0)}},{{Frame(3, 0)}}]},{"name":"Bad","frames":[{{Frame(0, 0)}},{{Frame(0, 2)}}]}]}""", ".achj");
+        var gif = NewPath(".gif");
+        Assert.EndsWith("solid nose, moved by x,y: 0: 0,0 | 1: 0,1", Animate(gif, animation + "#Left", "--solid", "nose=2,0,1,1", "--scale", "1"));
+        Assert.Equal([(Blue, Red), (Gray, Gray)], Read(gif).Select(f => (f.At(Gap, Gap), f.At(Gap + 1, Gap))));
+        Assert.Contains("row 1: x 2 is FF0000, was empty", Refused(NewPath(".gif"), animation + "#Bad", "--solid", "face=1,0,2,1"));
     }
 
     [Fact]

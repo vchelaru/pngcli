@@ -38,7 +38,7 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 
 ## Animations
 
-- **Name every part that must not change shape with `--solid` in `animate`**, such as the beak, head or helmet, and run it after each edit of a frame. People and agents miss a beak that is a pixel longer in one frame when they only look. Keep such a part as a layer with the same name in every frame's `.sprite`.
+- **Name every part that must not change shape with `--solid` in `animate`**, such as the beak, head or helmet, and run it after each edit of a frame. People and agents miss a beak that is a pixel longer in one frame when they only look. Keep such a part as a layer with the same name in every frame's `.sprite`. Look yourself where it prints UNSURE or a note; that part is not checked.
 - **To check a walk, open the still that `animate` writes, not the GIF**, which shows an agent only its first frame. Ask of each step:
   - Which foot stays on the floor? Compare the floor columns it prints. The planted foot stays put when the picture moves along, or slides back by the same amount in every step when the figure walks in place.
   - What changes for no reason? Marks on a part that should rest, or that only moves, are flicker.
