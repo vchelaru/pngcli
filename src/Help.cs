@@ -6,6 +6,12 @@ record CommandHelp(string Name, string Summary, string Usage, string Details, st
 /// <summary>The single source of truth for what each command does.</summary>
 static class Help
 {
+    const string EditOutput = """
+        Changes the .sprite itself, and only the rows and colors that have to change. A row gets longer when a pixel is outside it.
+        Prints one line of JSON: layer (the x,y,w,h it takes up), line (its first line in the file), changed (pixels) and bounds (the
+        x,y,w,h around them, or null).
+        """;
+
     static readonly CommandHelp[] Commands =
     [
         new("pixels",
@@ -77,8 +83,9 @@ static class Help
             All layers share the colors. "." is transparent, and any other character without a space can be a color, written RRGGBB
             or RRGGBBAA; what follows it on the line is ignored, so it can be a name. Recolor by changing the color, move by changing
             the position, and add, delete or reorder whole layers. No command changes a character's color or takes it away later.
-            Two characters can have the same color. Give a part its own, even if it looks the same now, to recolor it alone later.
-            "resize" changes the size and keeps every layer in its place. "shape" makes a new layer that fits around another.
+            Two characters can have the same color. "recolor" gives a part its own, to recolor it alone later.
+            "resize" changes the size and keeps every layer in its place. "shape" makes a new layer that fits around another. "band", "fill",
+            "recolor", "flip", "mirror" and "grow" change the pixels of a layer, given as art.sprite#hat or art.sprite#hat:x,y,w,h.
             To see or compare one layer, write art.sprite#hat where a command takes an image, as in "pixels", "diff" and "preview".
             Every command that reads a PNG reads a .sprite or a .sheet too, and "draw" writes it as a PNG.
             A row of another width, a character without a color, a layer name used twice and visible pixels outside the size are
@@ -116,6 +123,87 @@ static class Help
             Prints one line of JSON: layer (the x,y,w,h it takes up) and line (its first line in the file).
             """,
             "pngcli shape head.sprite head helmet --grow 2 --outline K --fill 8E9CAE --box 0,0,36,24"),
+        new("band",
+            "Draw a line or a band that can slope or curve, such as a strap, on a layer of a .sprite",
+            "pngcli band <file.sprite>#<layer>[:x,y,w,h] --through \"x,y x,y ...\" [--thickness <n>] [--outline <color>] [--fill <color>] [--inside <layer>]",
+            """
+            Draws on the layer, over what is there, or on a new layer in front when the sprite has none with that name.
+            --through "x,y x,y ..."   The points that the middle goes through, as "pixels" numbers them. Two make a straight line, more a
+                              smooth curve. To make the ends of a strap hang lower: "2,13 16,10 30,13".
+            --thickness <n>   In pixels, outline included. Counted straight down in a band that runs mainly sideways, sideways in one that
+                              runs mainly up or down, and across it in one that does both. An even one has the extra pixel below or to
+                              the right of the points. Default: 1.
+            --outline <color>, --fill <color>   A character the sprite has, or RRGGBB or RRGGBBAA. One of the two is enough. The outline
+                              is one pixel wide and closes the ends and sides where the band is cut off.
+            --inside <layer>  Draw only where that layer is visible, so that a strap ends at the edge of the head. The points can then be
+                              past the edge.
+            :x,y,w,h          The part of the sprite to stay in.
+            For a line of shading, draw a second band on the same layer, with the points moved down and a box that leaves out the outline.
+            A band that sticks out of the sprite is refused with the "resize" that makes room.
+            """ + "\n" + EditOutput,
+            """
+            pngcli band head.sprite#strap --through "0,13 14,10 28,13" --thickness 5 --outline K --fill 5B6C8C --inside head
+              pngcli band head.sprite#strap:2,0,25,48 --through "0,14 14,11 28,14" --fill 43506E
+            """),
+        new("fill",
+            "Color a connected area or a box of a layer",
+            "pngcli fill <file.sprite>#<layer>[:x,y,w,h] --color <color> [--at x,y]",
+            """
+            With --at, colors the pixel there and all with the same character that are connected to it by their sides. With a box it
+            stays in the box. A transparent area that is open to the edge of the sprite is refused; the outline around it has a gap.
+            With only a box, colors every pixel of the box, transparent ones too.
+            --color <color>   A character the sprite has, or RRGGBB or RRGGBBAA. "." erases.
+            """ + "\n" + EditOutput,
+            """
+            pngcli fill head.sprite#helmet --at 12,6 --color 8E9CAE
+              pngcli fill head.sprite#helmet:4,10,6,2 --color .
+            """),
+        new("recolor",
+            "Replace one color in a layer or a box of it, with a character of its own",
+            "pngcli recolor <file.sprite>#<layer>[:x,y,w,h] --from <color> --to <color>",
+            """
+            The part gets a new character, even for a color the sprite has, so that it can be recolored alone from then on by changing
+            that color in the file. The layer's name is written behind it. To only prepare for that, give the color it has now as --to.
+            --from <color>   A character the sprite has, or RRGGBB or RRGGBBAA for every character with that color.
+            --to <color>     RRGGBB or RRGGBBAA. A character the sprite has is used as it is, without a new one.
+            When nothing else uses the character, it is refused with the line of the file to change the color on.
+            """ + "\n" + EditOutput + "\ncharacter is the one the part has now.",
+            "pngcli recolor head.sprite#strap --from S --to 8A5A3C"),
+        new("flip",
+            "Flip a layer or a box of it in its place",
+            "pngcli flip <file.sprite>#<layer>[:x,y,w,h] <left-right | top-bottom>",
+            """
+            The second argument is the sides to swap. Without a box, the box around everything visible in the layer is used, so the
+            layer stays where it is.
+            """ + "\n" + EditOutput,
+            "pngcli flip head.sprite#feather left-right"),
+        new("mirror",
+            "Make the other half of a symmetrical part from the half that is drawn",
+            "pngcli mirror <file.sprite>#<layer>[:x,y,w,h] <left | right | top | bottom> [--middle <n>]",
+            """
+            Copies the box flipped to that side of it, on the same layer. What was there is replaced, also by transparent pixels.
+            Without a box, the box around everything visible in the layer is used.
+            For two separate parts, such as ears, use a box that reaches from the one that is drawn to the middle between the two.
+            --middle <n>   How many columns (rows for top and bottom) of the box, on that side, are the middle and so aren't repeated.
+                           Default: 0, which makes the whole an even number wide.
+            A copy that sticks out of the sprite is refused with the "resize" that makes room.
+            """ + "\n" + EditOutput,
+            "pngcli mirror head.sprite#helmet:2,0,15,20 right --middle 1"),
+        new("grow",
+            "Make a layer or a box of it thicker or thinner on any side, and keep its outline and shading",
+            "pngcli grow <file.sprite>#<layer>[:x,y,w,h] [--left <n>] [--top <n>] [--right <n>] [--bottom <n>]",
+            """
+            Each is the number of pixels to add on that side; a negative number takes them away. For --top and --bottom each column
+            is stretched by itself, and for --left and --right each row, from that side up to the first transparent pixel. The main
+            color, which most pixels inside the outline have, is repeated or removed where it is nearest to the side. So the outline
+            and shading beyond it move along and keep their thickness.
+            Prints one line of JSON with an extra field: unsure, the x,y,w,h around the columns or rows where the main color could not
+            decide, or null. They had none of it, only single pixels of it between other colors, or lost the last of it. The longest
+            piece of another color was stretched there instead, or the detail was kept: look at that box and correct it.
+            It knows nothing of what is drawn: a pattern, or a detail such as a buckle, can end up uneven without being in that box.
+            A layer that would stick out of the sprite is refused with the "resize" that makes room.
+            """ + "\n" + EditOutput,
+            "pngcli grow head.sprite#strap --bottom 1"),
         new("resize",
             "Add or take away space on any side of a .sprite, with every layer staying where it is in the picture",
             "pngcli resize <file.sprite> [--left <n>] [--top <n>] [--right <n>] [--bottom <n>]",
@@ -212,9 +300,11 @@ static class Help
             Commands:
             {list}
 
-            Art to keep working on: make a .sprite with "sprite", add parts with "layer" or "shape", edit its text, "preview" it and look, then "draw" the PNG.
+            Art to keep working on: make a .sprite with "sprite", add parts with "layer", "shape" or "band", change them with
+            "fill", "recolor", "flip", "mirror" and "grow" or edit its text, "preview" it and look, then "draw" the PNG.
             A whole sprite sheet: "cut" it into sprites once, edit those, and "draw" the .sheet.
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
+            An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");
     }
 

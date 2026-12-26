@@ -54,6 +54,9 @@ jobs:
           check/pngcli.exe shape check/art.sprite base around --outline 27212A --fill FF0000
           $result = check/pngcli.exe diff check/drawn.png check/art.sprite#base:1,1,3,2
           if ($result -ne '{"different":0,"bounds":null}') { throw "resizing changed a layer: $result" }
+          check/pngcli.exe band check/art.sprite#strap --through "0,2 2,1 4,2" --thickness 3 --outline 27212A --fill 5B6C8C --inside around
+          check/pngcli.exe recolor check/art.sprite#strap --from 27212A --to 27212A
+          check/pngcli.exe flip check/art.sprite#strap left-right
           "a 0,0,2,2`nb 2,0,1,2" | Set-Content check/boxes.txt
           check/pngcli.exe cut check/drawn.png check/boxes.txt check/all.sheet
           $result = check/pngcli.exe diff check/drawn.png check/all.sheet

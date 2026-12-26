@@ -28,6 +28,10 @@ pngcli sprite Sheet.png head.sprite --box 0,0,32,48
 pngcli resize head.sprite --left 2 --top 12 --right 2
 pngcli layer head.sprite hat.png hat --at 6,0
 pngcli shape head.sprite base helmet --outline 27212A --fill 8E9CAE --box 0,0,36,34
+pngcli band head.sprite#strap --through "2,25 18,22 34,25" --thickness 5 --outline 27212A --fill 5B6C8C --inside base
+pngcli grow head.sprite#strap --bottom 1
+pngcli recolor head.sprite#strap --from 27212A --to 4A3226
+pngcli mirror head.sprite#helmet:0,0,18,34 right
 pngcli diff Sheet.png:0,0,32,48 head.sprite#base:2,12,32,48
 pngcli preview look.png --view "Before=Sheet.png:0,0,32,48" --view "After=head.sprite"
 pngcli draw head.sprite head.png

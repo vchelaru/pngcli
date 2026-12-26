@@ -11,7 +11,9 @@ Run `pngcli --help`, then `pngcli <command> --help` before using a command; the 
 
 - **Keep art as a `.sprite`, with a layer for each part that may change on its own**, such as the hat apart from the head. Edit its text, commit it, and `draw` the PNG from it; never make it again from the PNG, which has no layers. `pngcli sprite --help` describes the file.
 - **Start a part that has to fit, such as a helmet, with `shape`**, which makes a layer from the outline of another one, then draw the details into its rows. When there is no room, `resize` the sprite first; it keeps every layer in its place.
-- **Give each part its own color characters**, even for a color another part has. Two characters may share a color, and only then can one part be recolored alone. `layer` and `shape` reuse a character the sprite has, so add yours to the list first and pass it to `shape`.
+- **Draw with commands before typing rows:** `band` for a strap or any line that slopes or curves, `fill`, `mirror` for the other half of a symmetrical part, `flip`, and `grow` to make a part thicker. Type rows for the details that are left.
+- **After `grow`, look at the box it prints as `unsure`.** It picks what to repeat by color only.
+- **Give each part its own color characters**, even for a color another part has. Two characters may share a color, and only then can one part be recolored alone. The other commands reuse a character the sprite has; `recolor` gives a part its own, even with `--to` set to the color it has now.
 - **To work on one layer, write `art.sprite#hat`** for `pixels`, `diff` and `preview`. `pixels` numbers the rows and columns, so don't count them by hand.
 - **Work in a loop: edit, preview, look.** `preview` before and after in one picture and open that picture. Repeat until it looks right; a grid that reads well can still look wrong.
 - **For a one-time change to a PNG, use a plain grid:** save `pixels --box` to a file, edit the rows, and `draw` it.

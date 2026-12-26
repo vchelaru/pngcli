@@ -9,7 +9,7 @@ static class CutCommand
 
     public static string Run(string[] argv)
     {
-        var args = new Arguments("cut", argv, 3);
+        var args = new Arguments("cut", argv, 3, output: 2);
         var (imageFile, boxFile, output) = (args.Positional[0], args.Positional[1], args.Positional[2]);
         if (!SpriteSheet.IsSheet(output)) throw new CliError($"the output must be a {SpriteSheet.Extension}: {output}");
         SpriteCommand.CheckNew(output);

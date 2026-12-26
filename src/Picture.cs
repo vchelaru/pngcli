@@ -14,8 +14,7 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
     }
 
     /// <param name="text">A file, then "#layer" and ":x,y,w,h", both optional.</param>
-    /// <param name="box">The value of the command's --box, another way to write the box.</param>
-    public static Picture Read(string text, string? box = null)
+    public static (string File, string? Layer, string? Box) Split(string text)
     {
         var end = System.IO.File.Exists(text) ? text.Length : FileEnd(text) is >= 0 and var known ? known : text.Length;
         var (file, rest) = (text[..end], text[end..]);
@@ -27,8 +26,16 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
             if (!Sprite.IsSprite(file)) throw new CliError($"{file} has no layers; only a {Sprite.Extension} does");
         }
         if (rest != "" && rest[0] != ':') throw new CliError($"expected {file}{(Sprite.IsSprite(file) ? "#layer" : "")}:x,y,w,h, with what follows the file optional: {text}");
-        if (rest != "" && box != null) throw new CliError($"give the box once, as --box or after the file: {text}");
-        if (rest != "") box = rest[1..];
+        return (file, layer, rest == "" ? null : rest[1..]);
+    }
+
+    /// <param name="text">What Split reads.</param>
+    /// <param name="box">The value of the command's --box, another way to write the box.</param>
+    public static Picture Read(string text, string? box = null)
+    {
+        var (file, layer, given) = Split(text);
+        if (given != null && box != null) throw new CliError($"give the box once, as --box or after the file: {text}");
+        box ??= given;
 
         var sprite = Sprite.IsSprite(file) ? Sprite.Load(file) : null;
         var image = sprite == null ? Image.Read(file) : layer == null ? sprite.Draw() : sprite.Draw(sprite.Layer(layer));

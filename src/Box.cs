@@ -12,6 +12,11 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
         ? new(x, y, w, h)
         : throw new CliError($"expected x,y,w,h in whole pixels, with w and h above 0: {text}");
 
+    /// <summary>A whole number of pixels given to an option.</summary>
+    public static int ParsePixels(string option, string text, int least, int most) =>
+        int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var pixels) && pixels >= least && pixels <= most ? pixels
+            : throw new CliError($"--{option} must be a whole number from {least} to {most}: {text}");
+
     public static (int X, int Y) ParsePoint(string text) => TryParsePoint(text) ?? throw new CliError($"expected x,y in whole pixels: {text}");
 
     public static (int X, int Y)? TryParsePoint(string text) => Numbers(text) is [var x, var y] ? (x, y) : null;
@@ -26,6 +31,8 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
     }
 
     public bool FitsIn(Image image) => Left >= 0 && Top >= 0 && Width <= image.Width - Left && Height <= image.Height - Top;
+
+    public bool Holds(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;
 
     public bool Overlaps(Box other) => Left < other.Right && other.Left < Right && Top < other.Bottom && other.Top < Bottom;
 

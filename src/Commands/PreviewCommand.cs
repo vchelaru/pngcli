@@ -16,7 +16,7 @@ static class PreviewCommand
 
     public static string Run(string[] argv)
     {
-        var args = new Arguments("preview", argv, 1, "zoom", repeatable: "view");
+        var args = new Arguments("preview", argv, 1, "zoom", repeatable: "view", output: 0);
         var views = args.All("view").Select(ParseView).ToArray();
         if (views.Length == 0) throw new CliError("nothing to show; give at least one --view \"<title>=<image>\"");
         var layers = views.SelectMany(v => v.Layers).ToArray();

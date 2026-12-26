@@ -9,17 +9,24 @@ class Arguments
 
     /// <param name="withValue">The options it takes, separated by spaces. Each has a value.</param>
     /// <param name="repeatable">Those that can be given more than once.</param>
-    public Arguments(string command, string[] args, int positionals, string withValue = "", string repeatable = "")
+    /// <param name="output">Which positional is the output path, counted from 0. It can be given as --out instead.</param>
+    public Arguments(string command, string[] args, int positionals, string withValue = "", string repeatable = "", int? output = null)
     {
         var usage = $"\nUsage: {Help.Find(command)!.Usage}\nRun \"pngcli {command} --help\" for details.";
         for (var i = 0; i < args.Length; i++)
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal)) { Positional.Add(args[i]); continue; }
             var option = args[i];
-            if (option == "--" || !$"{withValue} {repeatable}".Split(' ').Contains(option[2..])) throw new CliError($"unknown option {option}{usage}");
+            if (option == "--" || !$"{withValue} {repeatable}{(output != null ? " out" : "")}".Split(' ').Contains(option[2..])) throw new CliError($"unknown option {option}{usage}");
             if (++i == args.Length) throw new CliError($"{option} needs a value{usage}");
             if (Get(option[2..]) != null && !repeatable.Split(' ').Contains(option[2..])) throw new CliError($"{option} was given more than once");
             options.Add((option[2..], args[i]));
+        }
+        if (output is { } index && Get("out") is { } path)
+        {
+            if (Positional.Count == positionals) throw new CliError($"the output path was given twice, as {Positional[index]} and as --out {path}; give it once{usage}");
+            if (Positional.Count != positionals - 1) throw new CliError($"expected {positionals - 1} argument(s) next to --out, got {Positional.Count}{usage}");
+            Positional.Insert(index, path);
         }
         if (Positional.Count != positionals) throw new CliError($"expected {positionals} argument(s), got {Positional.Count}{usage}");
     }

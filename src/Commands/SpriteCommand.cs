@@ -4,7 +4,7 @@ static class SpriteCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("sprite", argv, 2, "box");
+        var args = new Arguments("sprite", argv, 2, "box", output: 1);
         var (file, output) = (args.Positional[0], args.Positional[1]);
         if (!Sprite.IsSprite(output)) throw new CliError($"the output must be a {Sprite.Extension}: {output}");
         CheckNew(output);

@@ -13,7 +13,7 @@ public class CliTests
     [Fact]
     public void TheOverviewListsEveryCommandAndEachHasHelp()
     {
-        foreach (var command in new[] { "pixels", "draw", "sprite", "layer", "shape", "resize", "cut", "place", "diff", "preview" })
+        foreach (var command in new[] { "pixels", "draw", "sprite", "layer", "shape", "band", "fill", "recolor", "flip", "mirror", "grow", "resize", "cut", "place", "diff", "preview" })
         {
             Assert.Contains($"\n  {command} ", Cli.Run());
             Assert.Contains($"Usage: pngcli {command} ", Cli.Run(command, "--help"));

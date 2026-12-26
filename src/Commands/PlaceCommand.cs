@@ -7,7 +7,7 @@ static class PlaceCommand
 
     public static string Run(string[] argv)
     {
-        var args = new Arguments("place", argv, 3, "at");
+        var args = new Arguments("place", argv, 3, "at", output: 2);
         var (sheetFile, output) = (args.Positional[0], args.Positional[2]);
         Image.CheckOutput(output, sheetFile, args.Positional[1]);
         var (sheet, image) = (Image.Read(sheetFile), Image.Read(args.Positional[1]));
