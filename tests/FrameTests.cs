@@ -451,14 +451,29 @@ public class FrameTests
         Assert.Equal(pixels.Length, PixelsOf(sheet).Length);
     }
 
+    [Theory]
+    [InlineData("0", 16), InlineData("1", 32)]
+    public void ArtJustAboveASpotIsTooNear(string gap, int top)
+    {
+        var folder = Roomy(Chain("A"), 16);
+        var pixels = PixelsOf(In(folder, "sheet.png"));
+        pixels[15 * 16 + 2] = K;
+        File.Copy(WritePng(16, pixels), In(folder, "sheet.png"), overwrite: true);
+        Assert.Contains($"\"region\":\"0,{top},4,4\"", IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,0\n", "--new-boxes", "--gap", gap).Ops[1]);
+    }
+
     [Fact]
     public void NewBoxesOfAChainKeepTheGapToEachOther()
     {
         // Two 16 wide frames in a row fill two steps, so with a gap they need more, also when the sheet has to get rows.
-        var folder = Roomy($$"""{ "name": "A", "frames": [{{string.Join(", ", new[] { 0, 16 }.Select(x => $"{{ \"textureName\": \"sheet.png\", \"leftCoordinate\": {x}, \"topCoordinate\": 0, \"rightCoordinate\": {x + 16}, \"bottomCoordinate\": 32 }}"))}}] }""", 80);
+        var chain = $$"""{ "name": "A", "frames": [{{string.Join(", ", new[] { 0, 16 }.Select(x => $"{{ \"textureName\": \"sheet.png\", \"leftCoordinate\": {x}, \"topCoordinate\": 0, \"rightCoordinate\": {x + 16}, \"bottomCoordinate\": 32 }}"))}}] }""";
+        var folder = Roomy(chain, 80);
         const string text = "drawing hat.sprite on a.achj\nA/* at 1,0\n";
         Assert.Equal(["32,0,16,32", "48,0,16,32"], Regions(IntoSheet(folder, text, "--new-boxes", "--gap", "0").Ops));
-        Assert.Equal(["48,0,16,32", "0,33,16,32"], Regions(IntoSheet(folder, text, "--new-boxes").Ops).Select(r => r));
+        Assert.Equal(["48,0,16,32", "0,33,16,32"], Regions(IntoSheet(folder, text, "--new-boxes").Ops));
+
+        // With room for both, they are in one row.
+        Assert.Equal(["48,0,16,32", "65,0,16,32"], Regions(IntoSheet(Roomy(chain, 96), text, "--new-boxes").Ops));
 
         static IEnumerable<string> Regions(string[] ops) => ops.Where(o => o.Contains("region")).Select(o => o.Split('"')[^2]);
     }

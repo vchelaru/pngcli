@@ -128,6 +128,19 @@ public class GameViewTests
     }
 
     [Fact]
+    public void TwoDirectionsWithTheDrawingAtOnePlaceStillDiffer()
+    {
+        var folder = Folder("");
+        File.WriteAllText(In(folder, "a.achj"), $"{{ \"coordinateType\": \"Pixel\", \"animationChains\": [{{ \"name\": \"F\", \"frames\": [{Json("")}, {Json("H")}] }}] }}");
+        // As wide as the frame, so it is at 0,1 on the sheet in both.
+        File.WriteAllText(In(folder, "arrow.sprite"), "size 3,1\ncolors:\nX 101010\nY F0F0F0\nlayer arrow at 0,0\nXXY\n");
+        File.WriteAllText(In(folder, "a.frames"), "drawing arrow.sprite in-game on a.achj\nF/* at 0,1\n");
+        Cli.Run("draw", In(folder, "a.frames"), In(folder, "new.png"), "--ops", In(folder, "ops.json"));
+        var regions = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(In(folder, "ops.json")), "\"region\":\"([^\"]*)\"").Select(m => m.Groups[1].Value);
+        Assert.Equal(["abc/xxy", "abc/yxx"], regions.Select(r => Colors(Cli.Run("pixels", In(folder, "new.png:" + r)))));
+    }
+
+    [Fact]
     public void InGameNeedsAFrameOfAnAnimation()
     {
         var folder = Folder("");
@@ -175,6 +188,21 @@ public class GameViewTests
         Refusal.Contains("--mirrored is for a drawing that is mirrored along", "follow", file, In(folder, "arrow.sprite"), left, "--mirrored", "--in-game");
         Cli.Run("draw", file, In(folder, "new.png"));
         Assert.Equal([0xF0F0F0FF, 0x101010FF], PixelsOf(In(folder, "new.png"))[(3 * 16 + 6)..(3 * 16 + 8)]);
+    }
+
+    [Fact]
+    public void ArtThatMovesRightOnTheSheetMovesLeftInAMirroredGameFrame()
+    {
+        var folder = Body();
+        var pixels = PixelsOf(In(folder, "body.png"));
+        for (var y = 0; y < 8; y++)
+            for (var x = 0; x < 8; x++) pixels[y * 16 + 8 + x] = x == 0 ? Clear : PixelsOf(In(folder, "body.png"))[y * 16 + x - 1];
+        File.Copy(WritePng(16, pixels), In(folder, "body.png"), overwrite: true);
+        // The body reaches to 6, so nothing of it is lost.
+        Assert.Contains("\nLeft/1 at 1,3 in-game - sure", Cli.Run("follow", In(folder, "a.frames"), In(folder, "arrow.sprite"), In(folder, "b.achj#Left"), "--at", "2,3", "--track", "0,0,8,8", "--in-game"));
+        // The same from the place that a file has for the first one.
+        File.WriteAllText(In(folder, "b.frames"), "drawing arrow.sprite in-game on b.achj\nLeft/0 at 2,3\n");
+        Assert.StartsWith("Left/1 at 1,3 in-game - sure", Cli.Run("follow", In(folder, "b.frames"), In(folder, "arrow.sprite"), In(folder, "b.achj#Left"), "--track", "0,0,8,8", "--in-game"));
     }
 
     // Points
