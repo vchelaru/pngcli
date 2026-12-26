@@ -31,7 +31,7 @@ static class SpriteCommand
     }
 
     /// <summary>Refuses to replace a file, which may hold layers that nothing else does.</summary>
-    public static void CheckNew(string path)
+    static void CheckNew(string path)
     {
         if (File.Exists(path)) throw new CliError($"{path} already exists; delete it first to make it anew");
         var folder = Path.GetDirectoryName(Path.GetFullPath(path));

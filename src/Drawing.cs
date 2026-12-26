@@ -33,7 +33,7 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
     /// <summary>A point, from the text after its header.</summary>
     public static Drawing ParsePoint(string text) => Ending(text, "in-game") is { } name ? Point(name, isInGame: true) : Point(text, isInGame: false);
 
-    public static Drawing Point(string name, bool isInGame)
+    static Drawing Point(string name, bool isInGame)
     {
         if (!char.IsAsciiLetter(name.FirstOrDefault()) || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))) throw new CliError($"the name of a point is one word of letters, digits, - and _ that starts with a letter, such as \"hand\": \"{name}\"");
         // Only seen in a preview of the points.
@@ -56,7 +56,7 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
         Image? Turned(Image? part) => part == null ? null : frame.Turn.ToSheet(part.Part(box));
     }
 
-    public static Drawing Read(string file, string options, string folder, ReadFiles files)
+    static Drawing Read(string file, string options, string folder, ReadFiles files)
     {
         var path = Path.Combine(folder, file);
         var side = options.EndsWith(InGame, StringComparison.Ordinal) ? options[..^InGame.Length] : options;
