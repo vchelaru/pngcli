@@ -52,6 +52,8 @@ player/hat.sprite at 32,0
 ```
 pngcli boxes Sheet.png --out found.png > boxes.txt
 pngcli cut Sheet.png boxes.txt art/Sheet.sheet
+pngcli draw art/Sheet.sheet Rebuilt.png
+pngcli diff Sheet.png Rebuilt.png --ignore boxes.txt
 pngcli recolors art/Sheet.sheet
 pngcli palette new.sprite --only art/hero.sprite
 ```
@@ -84,8 +86,8 @@ Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude:
 
 - A sprite or a grid holds up to 93 colors. Art with more is refused; keep it as a PNG.
 - Animation files are read only with Pixel coordinates, not UV.
-- `boxes` guesses. Sprites that touch come out as one unless `--grid` gives the size of a cell, letters drawn with an outline or in several colors can come out as sprites, and so can single blocks of color.
-- `recolors` doesn't find flipped copies, or a copy that has two of the colors made one.
+- `boxes` guesses. Sprites that touch come out as one until `--grid` splits them; it suggests how, but misses some and can take a single big drawing for tiles. Letters drawn with an outline or in several colors can come out as sprites.
+- `recolors` doesn't find a copy that has two of the colors made one.
 - `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it is NOT SURE of. `--track` follows one part of the art, such as a hat, when the rest moves on its own.
 - PNGs with 16 bits per channel are refused.
 - Written PNGs are always 32-bit RGBA, and keep no metadata.

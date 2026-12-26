@@ -8,12 +8,13 @@ static class DiffCommand
         var files = new ReadFiles();
         var (first, second) = (Picture.Read(args.Positional[0], files: files), Picture.Read(args.Positional[1], files: files));
         if (args.Get("out") is { } path) Image.CheckOutput(path, first.File, second.File);
-        var empty = args.Get("empty") is { } colors ? Empty.Parse(colors) : [];
+        var lists = args.All("ignore").Where(IsBoxList).ToDictionary(i => i, i => new BoxList(i));
+        var empty = args.Get("empty") is { } colors ? Empty.Parse(colors) : lists.Values.FirstOrDefault(l => l.Empty != null)?.Empty ?? [];
         var (a, b) = (Empty.Clear(first.Image.Part(first.Box), empty), Empty.Clear(second.Image.Part(second.Box), empty));
         if (a.Width != b.Width || a.Height != b.Height) throw new CliError($"sizes differ: {a.Width}x{a.Height} and {b.Width}x{b.Height}; to compare a part, put its box after the file, as in {second.File}:x,y,w,h");
 
         var ignored = new bool[a.Width * a.Height];
-        foreach (var box in args.All("ignore").SelectMany(Ignored))
+        foreach (var box in args.All("ignore").Distinct().SelectMany(Ignored))
         {
             box.CheckInside(first.Image, first.File);
             for (var y = Math.Max(box.Top, first.Box.Top); y < Math.Min(box.Bottom, first.Box.Bottom); y++)
@@ -48,6 +49,9 @@ static class DiffCommand
 
         IEnumerable<Box> Ignored(string text) => FrameList.IsFrameList(text) ? FrameList.Load(text, files).Entries.Select(e => e.Frame.Picture.Box)
             : Animation.FileEnd(text) >= 0 ? Frame.Find(text, files).Select(f => f.Picture.Box)
+            : lists.TryGetValue(text, out var list) ? list.LeftOut
             : [Box.Parse(text)];
+
+        static bool IsBoxList(string text) => !FrameList.IsFrameList(text) && Animation.FileEnd(text) < 0 && Box.TryParse(text) == null && File.Exists(text);
     }
 }

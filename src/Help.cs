@@ -261,7 +261,7 @@ static class Help
             "pngcli resize head.sprite --top 12 --left 2 --right 2"),
         new("boxes",
             "List the frames of an animation, or find the separate sprites in a picture, with the box of each",
-            "pngcli boxes <hero.achj[#chain] | image> [--out <look.png>] [--empty <colors>] [--grid w,h] [--box x,y,w,h] [--gap <n>]",
+            "pngcli boxes <hero.achj[#chain] | image> [--out <look.png>] [--names <old.txt>] [--empty <colors>] [--grid w,h[:x,y,w,h]]... [--box x,y,w,h] [--gap <n>]",
             """
             An animation is an .achj or .achx file, which is only read. Its frames are hero.achj#WalkDown/0, counted from 0. "#WalkDown"
             is the whole chain, "#Walk*" every chain that starts so, and no "#" every frame. A command that takes an image takes one
@@ -272,12 +272,17 @@ static class Help
             On a sheet with a solid background the first line is "empty" and the colors that were treated as transparent: the sheet's
             own, found from its edge, and those of the cells sprites sit in. "cut" uses them too. A sprite in a cell gets the box
             of the whole cell, so that the frames of an animation stay lined up.
-            What looks like something else is listed below the sprites, for you to check: "note: text x,y,w,h", or palette (a strip of
-            plain blocks), frame (reaches from edge to edge) and empty-cell. Put a name in place of "note: text" to cut it anyway.
+            What looks like something else is listed below the sprites, for you to check: "note: text x,y,w,h", or palette (plain
+            blocks in a row), frame (reaches from edge to edge) and empty-cell. Put a name in place of "note: text" to cut it anyway.
+            Other notes name sprites that look like several cells, with the command that splits them, and two that look like one.
             --out <look.png>   Also show where they are: blue lines and numbers for the sprites, red lines for what was left out.
+            --names <old.txt>  Keep the names of an earlier list: a sprite gets the name of the box in it, wherever it is in the new list.
+                               Notes say which sprites are new and which old names found no box. Write the new list to another file.
             --empty <colors>   The background colors, such as 008000,FF00FF, instead of the ones found; "none" for no color.
             --grid w,h         The size of a cell, for sprites side by side with nothing between them. Splits the cells whose size is a
                                multiple of it, or, when there are none, the picture or --box from its top-left corner.
+                               With a part, such as 16,16:0,96,256,48, only that part is split, whatever is in it, and the rest is
+                               found as usual. Repeatable. A small sprite that reaches into it from outside stays whole.
             --box x,y,w,h      Look only in this part of the picture.
             --gap <n>          Parts with up to this many transparent pixels between their boxes are one sprite. 0 to 64. Default: 0,
                                which joins only pixels that touch and boxes that overlap.
@@ -285,11 +290,11 @@ static class Help
             """
             pngcli boxes hero.achj#Walk*
               pngcli boxes Sheet.png --out found.png > boxes.txt
-              pngcli boxes Sheet.png --box 0,96,256,48 --grid 32,48
+              pngcli boxes Sheet.png --grid 32,48:0,96,256,48 --names boxes.txt > new.txt
             """),
         new("cut",
             "Cut a sheet PNG into .sprite files, and make the .sheet that puts them back together",
-            "pngcli cut <sheet.png> <boxes.txt | hero.achj[#chain]> <out.sheet> [--empty <colors>]",
+            "pngcli cut <sheet.png> <boxes.txt | hero.achj[#chain]> <out.sheet> [--empty <colors>] [--marked <look.png>]",
             """
             <boxes.txt> has a line for each sprite, its name and its box in the sheet:
 
@@ -314,34 +319,38 @@ static class Help
             transparent parts included, or reach past the edge are refused with their line number.
             Prints one line of JSON: placed (boxes), sprites and pngs (files written), outsidePixels and outsideBounds (visible pixels
             that are in no box and so are missing from the .sheet), and hiddenColorPixels (as in "sprite"). With background colors also
-            enclosedPixels and enclosed, as in "sprite", with the name of the sprite in front of each area.
+            enclosedPixels and enclosed, as in "sprite", one entry for each sprite, by name.
+            --marked <look.png>   Also show the sheet as "boxes --out" does, with those enclosed areas in yellow.
             """,
             """
             pngcli cut Sheet.png boxes.txt art/Sheet.sheet
               pngcli cut Sheet.png hero.achj#Walk* art/Sheet.sheet
             """),
         new("palette",
-            "List the colors of an image, or find the pixels that are not in a given palette",
-            "pngcli palette <image> [--only <image | colors>] [--empty <colors>]",
+            "List the colors of images, or find the pixels that are not in a given palette",
+            "pngcli palette <image | all.sheet | folder>... [--only <image | all.sheet | folder | colors>] [--empty <colors>]",
             """
             Prints the number of colors, then each color with how many pixels have it and its brightness, from 0 for black to 100 for
-            white, most common first. An image can be a box, such as
-            a palette drawn on a sheet: Sheet.png:16,33,49,7. A 1-pixel color next to a similar one is often a mistake.
-            --only <image | colors>   Instead lists the colors that this palette does not have, each with its count and the x,y of its
-                                      pixels, up to 10. The palette is every color of another image, or a list such as 000000,F8F8F8.
-            --empty <colors>          Background colors to leave out, in both.
+            white, most common first. An image can be a box, such as a palette drawn on a sheet: Sheet.png:16,33,49,7. A 1-pixel
+            color next to a similar one is often a mistake.
+            A .sheet is all of its sprites, and a folder every .sprite and .png in it and its folders. With more than one image, each
+            color also has the number of images that have it, and --only lists the images with other colors.
+            --only <palette>   Instead lists the colors that this palette does not have, each with its count and the x,y of its pixels,
+                               up to 10. The palette is every color of other images, or a list such as 000000,F8F8F8.
+            --empty <colors>   Background colors to leave out, in both.
             """,
             """
             pngcli palette new.sprite
               pngcli palette new.sprite --only old.sprite
             """),
         new("recolors",
-            "Find the sprites that are the same drawing in other colors",
+            "Find the sprites that are the same drawing in other colors, or flipped",
             "pngcli recolors <all.sheet | image> [<image>...]",
             """
             Compares every sprite on a .sheet, or every image given. Prints a group for each drawing that is there more than once: the
             first one with its colors, then the others with the colors that changed, as old>new, or "the same".
-            Where the drawing is inside its box doesn't matter. A flipped copy, and one that merges two colors into one, is not found.
+            A flipped copy says "flipped left-right", "flipped top-bottom" or both, then its new colors.
+            Where the drawing is inside its box doesn't matter. A copy that merges two colors into one is not found.
             """,
             """
             pngcli recolors art/Sheet.sheet
@@ -414,14 +423,14 @@ static class Help
             """),
         new("diff",
             "Count the pixels that differ between two images, layers or boxes of the same size",
-            "pngcli diff <a> <b> [--ignore <x,y,w,h | hero.achj#chain>]... [--empty <colors>] [--out <diff.png>]",
+            "pngcli diff <a> <b> [--ignore <x,y,w,h | hero.achj#chain | boxes.txt>]... [--empty <colors>] [--out <diff.png>]",
             """
             Each is a .png, .sprite or .sheet, then optionally a layer of the sprite and the box to compare: art.sprite#head:x,y,w,h.
             A layer is a picture as big as its sprite with nothing else in it, hidden or not.
             Fully transparent pixels are the same whatever color they hold. Prints one line of JSON: different (count) and bounds
             (x,y,w,h in <a>, or null when nothing differs).
-            --ignore <boxes>   Repeatable. Don't count what differs here: a box of <a>, frames as in "boxes", or a .frames file for all of its
-                               frames. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
+            --ignore <boxes>   Repeatable. Don't count what differs here: a box of <a>, frames as in "boxes", a .frames file for all of its frames,
+                               or the list from "boxes" for what its notes left out; its background colors are then used too. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
             --empty <colors>   Treat these colors as transparent in both, to compare a sprite with a sheet that has a background.
             --out <diff.png>   Also write <a> at a quarter of its opacity, with the pixels that differ in solid magenta.
             """,
@@ -429,6 +438,7 @@ static class Help
             pngcli diff Sheet.png NewSheet.png --out diff.png
               pngcli diff Sheet.png:0,0,32,48 head.sprite#head:2,12,32,48
               pngcli diff Sheet.png NewSheet.png --ignore hero.achj#WalkDown
+              pngcli diff Sheet.png Rebuilt.png --ignore boxes.txt
             """),
         new("preview",
             "Enlarge images in one titled picture to look at, side by side or on top of each other",

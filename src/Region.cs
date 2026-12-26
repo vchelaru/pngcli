@@ -9,6 +9,8 @@ record Region(Box Box, int Pixels, Dictionary<uint, int> Colors)
 {
     readonly List<(int X, int Y)> points = [];
 
+    public IEnumerable<(int X, int Y)> Points => points;
+
     /// <param name="diagonal">Whether pixels that only touch at a corner belong together.</param>
     /// <param name="oneColor">Whether each region has a single color.</param>
     public static List<Region> Find(Image image, Box area, Func<uint, bool> wanted, bool diagonal = true, bool oneColor = false)
@@ -69,6 +71,14 @@ record Region(Box Box, int Pixels, Dictionary<uint, int> Colors)
             var color = Grid.Color(image.At(x, y));
             CollectionsMarshal.GetValueRefOrAddDefault(colors, (color & 0xFF) == 0 ? 0 : color, out _)++;
         }
+    }
+
+    /// <summary>Its pixels in an image of the size of its box, without anything else that is there.</summary>
+    public Image Alone(Image image)
+    {
+        var alone = new Image(Box.Width, Box.Height);
+        foreach (var (x, y) in points) image.At(x, y).CopyTo(alone.At(x - Box.Left, y - Box.Top));
+        return alone;
     }
 
     /// <summary>Whether it is next to one of these colors or the edge of the image.</summary>

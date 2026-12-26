@@ -8,9 +8,9 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
     public int Right => Left + Width;
     public int Bottom => Top + Height;
 
-    public static Box Parse(string text) => Numbers(text) is [var x, var y, > 0 and var w, > 0 and var h]
-        ? new(x, y, w, h)
-        : throw new CliError($"expected x,y,w,h in whole pixels, with w and h above 0: {text}");
+    public static Box Parse(string text) => TryParse(text) ?? throw new CliError($"expected x,y,w,h in whole pixels, with w and h above 0: {text}");
+
+    public static Box? TryParse(string text) => Numbers(text) is [var x, var y, > 0 and var w, > 0 and var h] ? new(x, y, w, h) : null;
 
     /// <summary>A whole number of pixels given to an option.</summary>
     public static int ParsePixels(string option, string text, int least, int most) =>
@@ -33,6 +33,8 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
     public bool FitsIn(Image image) => Left >= 0 && Top >= 0 && Width <= image.Width - Left && Height <= image.Height - Top;
 
     public bool Holds(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;
+
+    public bool Holds(Box part) => part.Left >= Left && part.Top >= Top && part.Right <= Right && part.Bottom <= Bottom;
 
     public bool Overlaps(Box other) => Left < other.Right && other.Left < Right && Top < other.Bottom && other.Top < Bottom;
 
