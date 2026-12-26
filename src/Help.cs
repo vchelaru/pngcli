@@ -399,7 +399,7 @@ static class Help
               at, width, height     The box around everything visible. All the rest is about what is in it.
               pixels, colors        How many are visible, and how many colors they have.
               no-outline            How much of the outer edge has no outline: the drawing itself ends there. An edge color is an outline
-                                    when it often has something brighter behind it.
+                                    when half of it or more has something brighter behind it.
               dark-inside           Dark pixels inside the shape, that don't touch what is outside: inner lines, eyes, dark areas.
               straight-left, ...    The longest straight run of the shape as seen from that side.
               single                Pixels that touch no other pixel of their own color.
@@ -568,7 +568,7 @@ static class Help
             Fully transparent pixels are the same whatever color they hold. Prints one line of JSON: different (count) and bounds
             (x,y,w,h in <a>, or null when nothing differs).
             When <b> is mostly <a> moved by up to 16 pixels, adds moved (x,y to the right and down) and differentAfterMove (the pixels that
-            still differ after that). Not looked for in pictures with more pixels than 512x512.
+            still differ after that). Not looked for in pictures with more pixels than 256x256.
             --ignore <boxes>   Repeatable. Don't count what differs here: a box of <a>, frames as in "boxes", a .frames file for all of its frames,
                                or the list from "boxes" for what its notes left out; its background colors are then used too. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
             --empty <colors>   Treat these colors as transparent in both, to compare a sprite with a sheet that has a background.

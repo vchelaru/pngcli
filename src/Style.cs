@@ -3,9 +3,6 @@ namespace PngCli;
 /// <summary>What can be counted about how a sprite is drawn.</summary>
 class Style
 {
-    /// <summary>An edge color is an outline when this part of its pixels has something brighter behind it. The rest can border on dark hair or shoes.</summary>
-    const int OutlinePart = 3;
-
     /// <summary>The visible part, with a transparent pixel around it.</summary>
     readonly Image image;
     readonly HashSet<(int X, int Y)> outside;
@@ -55,7 +52,8 @@ class Style
             // At a corner there can be only edge around a pixel, which says nothing.
             var behind = color.Select(p => Beside(p).Where(n => IsVisible(n.X, n.Y) && !edge.Contains(n)).ToArray()).Where(b => b.Length > 0).ToArray();
             var lines = behind.Count(b => b.Any(n => Grid.Brightness(At(n.X, n.Y)) > Grid.Brightness(color.Key)));
-            if (lines > 0 && lines * OutlinePart >= behind.Length) outline[color.Key] = color.Count();
+            // An outline can border on dark hair or shoes, and a body on a highlight, but neither for most of the way.
+            if (lines > 0 && lines * 2 >= behind.Length) outline[color.Key] = color.Count();
         }
         Outline = [.. outline.OrderByDescending(c => c.Value).ThenBy(c => c.Key).Select(c => (c.Key, Percent(c.Value, edgePixels)))];
         NoOutline = Percent(edgePixels - outline.Values.Sum(), edgePixels);

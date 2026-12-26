@@ -3,7 +3,7 @@ namespace PngCli.Commands;
 static class DiffCommand
 {
     /// <summary>How far a drawing is looked for, and in how many pixels at most: a frame, not a sheet.</summary>
-    const int MaxMove = 16, MaxMovePixels = 512 * 512;
+    const int MaxMove = 16, MaxMovePixels = 256 * 256;
 
     public static string Run(string[] argv)
     {

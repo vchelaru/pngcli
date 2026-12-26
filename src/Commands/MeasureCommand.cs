@@ -4,8 +4,8 @@ namespace PngCli.Commands;
 
 static class MeasureCommand
 {
-    /// <summary>Colors no more than this much brighter than the outline are as good as it.</summary>
-    const int Similar = 5;
+    /// <summary>Colors no more than this much brighter than the outline look the same. More would count dark clothes too.</summary>
+    const int Similar = 2;
     /// <summary>How many colors a list has, next to those that are marked.</summary>
     const int MaxColors = 12;
     const string Mark = "*";

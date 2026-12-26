@@ -36,7 +36,7 @@ static class MoveCommand
     static Box Rows(string text, Box area)
     {
         var numbers = text.Split('-').Select(t => int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var row) ? row : -1).ToArray();
-        return numbers is [var first] or [var first, _] && numbers[^1] >= first && first >= 0 && numbers[^1] < area.Bottom ? new(area.Left, first, area.Width, numbers[^1] - first + 1)
+        return numbers is [var first, ..] && numbers.Length <= 2 && numbers[^1] >= first && first >= 0 && numbers[^1] < area.Bottom ? new(area.Left, first, area.Width, numbers[^1] - first + 1)
             : throw new CliError($"--rows must be the first and last row of the sprite to move, such as 4-9, or one row, from 0 to {area.Bottom - 1}: {text}");
     }
 }

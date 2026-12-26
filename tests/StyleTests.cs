@@ -37,6 +37,11 @@ public class MeasureTests
     }
 
     [Fact]
+    public void ABodyThatBordersOnAHighlightIsNoOutline() =>
+        // Behind 4 of the 10 red edge pixels that have something behind them is white.
+        Has(Row(Cli.Run("measure", Draw("RRRRRR\nRRWWRR\nRRRRRR"))), "no-outline", "100%", "outline", "none");
+
+    [Fact]
     public void AHoleIsNoOuterEdge()
     {
         // The hole's sides are not on the edge, so all of the edge is the black outline.
@@ -57,11 +62,11 @@ public class MeasureTests
         // The outline is a brown that is brighter than any fixed limit for black.
         var path = Draw(".KKKK.\nKRRRRK\nKRKRRK\nKRRBRK\n.KKKK.", "colors:\nK 603820\nR F0A060\nB 7070FF\n");
         var printed = Cli.Run("measure", path);
-        Assert.StartsWith("dark is a brightness up to 31, like the most common outline 603820;", printed);
+        Assert.StartsWith("dark is a brightness up to 28, like the most common outline 603820;", printed);
         Has(Row(printed), "dark-inside", "1");
         Has(Row(Cli.Run("measure", path, "--dark", "60")), "dark-inside", "2");
         Has(Row(Cli.Run("measure", path, "--dark", "10")), "dark-inside", "0");
-        Assert.StartsWith("dark is a brightness up to 36, like the darkest color C02020;", Cli.Run("measure", Draw("RRRR\nRRRR")));
+        Assert.StartsWith("dark is a brightness up to 33, like the darkest color C02020;", Cli.Run("measure", Draw("RRRR\nRRRR")));
     }
 
     [Fact]
@@ -140,8 +145,12 @@ public class LineupTests
         Assert.EndsWith($"\n1 {Path.GetFileName(Low)}\n2 {Path.GetFileName(High)}", numbered.Printed);
         var named = Show(Low, High, "--zoom", "20");
         Assert.DoesNotContain('\n', named.Printed);
-        // Names are wider than these sprites, so they take more room.
-        Assert.NotEqual(numbered.Printed.Split('\n')[0], named.Printed);
+        // Under a sprite is its name without the extension, and what doesn't fit beside that goes in the next line.
+        var folder = Directory.CreateDirectory(NewPath("")).FullName;
+        File.Copy(High, Path.Combine(folder, "ItemsIs.png"));
+        var at = Show(Path.Combine(folder, "ItemsIs.png") + ":0,0,1,2", "--zoom", "60").At;
+        // An I, and the 0 of the box below it.
+        Assert.Equal(["..#..", "#...#"], new[] { 2, 20 + 2 }.Select(y => string.Concat(Enumerable.Range(0, 5).Select(x => at(16 + x * 2, 16 + 120 + 6 + y) == 0x000000FF ? '#' : '.'))));
     }
 
     [Fact]

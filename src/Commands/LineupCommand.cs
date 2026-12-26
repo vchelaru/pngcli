@@ -21,7 +21,10 @@ static class LineupCommand
         }).ToArray();
         var names = Picture.ShortNames([.. pictures.Select(p => p.Name)]);
         var isNumbered = args.Has("numbered");
-        var titles = names.Select((n, i) => PreviewCommand.Wrap(isNumbered ? $"{i + 1}" : n, PreviewCommand.TitleCharacters)).ToArray();
+        // Without the extension, and with a space where a name can go on in the next line.
+        string[] shown = [.. names.Select(n => Picture.FileEnd(n) is > 0 and var end ? $"{Path.GetFileNameWithoutExtension(n[..end])} {n[end..].TrimStart(':', '#')}".TrimEnd() : n)];
+        if (shown.Distinct().Count() < names.Distinct().Count()) shown = names;
+        var titles = shown.Select((n, i) => PreviewCommand.Wrap(isNumbered ? $"{i + 1}" : n, PreviewCommand.TitleCharacters)).ToArray();
         var (titleHeight, highest) = (TitleGap + titles.Max(t => t.Count) * PreviewCommand.LineHeight, sprites.Max(s => s.Height));
 
         var zooms = args.Get("zoom") is { } text ? text.Split(',').Select(PreviewCommand.ParseZoom).ToArray() : [Largest(PreviewCommand.DefaultZoom) ?? 1];
