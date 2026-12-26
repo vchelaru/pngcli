@@ -121,7 +121,7 @@ static class Grid
             if (words.Length == 0) { if (rows.Count > 0 && blankLine == 0) blankLine = line; continue; }
             if (inColors) { if (words is [[var mark], Below, ..] && colors.TryAdd(mark, 0)) continue; if (words[0] != Note) AddColor(colors, words, file, line); continue; }
             if (words is [ColorsLine]) { inColors = true; continue; }
-            if (words is ["box", var given] && rows.Count == 0) { box = PngCli.Box.TryParse(given); continue; }
+            if (words is ["box", var given, ..] && rows.Count == 0) { box = PngCli.Box.TryParse(given); continue; }
             if (words is [ColumnMark, _] && rows.Count == 0) continue;
             if (words is ["size", _] && rows.Count == 0) throw Error(file, line, $"this is a sprite or a sheet, not a plain grid; its name has to end in {Sprite.Extension} or {SpriteSheet.Extension}");
 

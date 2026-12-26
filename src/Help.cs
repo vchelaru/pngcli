@@ -16,7 +16,7 @@ static class Help
     [
         new("pixels",
             "Print an image, one layer or a box of it as a character grid with the color of each character",
-            "pngcli pixels <image> [--box x,y,w,h] | <file.sprite>[#<layer>] --over <frame> [--at x,y]",
+            "pngcli pixels <image> [--box x,y,w,h] | <file.sprite>[#<layer>] --over <frame> [--at x,y] [--in-game]",
             """
             Save the output to a file, edit it, and "pngcli draw" turns it back into a PNG. The first line gives the box. The
             "x" lines number the columns, read from top to bottom, and each row starts with its y, both counted in the whole image.
@@ -33,15 +33,19 @@ static class Help
                             it and give it to "layer", which leaves them out. --box can start left of the frame or above it, as in --box -4,-2,24,34,
                             to draw there; those rows and columns have negative numbers.
             --at x,y        For --over: where the sprite's corner goes in the frame, as in "follow". Default: 0,0 when both have the same size.
+            --in-game       Prints a frame of an animation mirrored or turned the way the game shows it, and counts --at that way too. The first
+                            line of the output says which way round the frame is. A drawing made over it goes in a .frames file below
+                            "drawing <drawing> in-game on <animation>".
             """,
             """
             pngcli pixels Sheet.png --box 0,0,32,48 > head.txt
               pngcli pixels hero.achj#Walk/0
               pngcli pixels cape.sprite#walk0 --over hero.achj#Walk/0 > walk0.txt
+              pngcli pixels cape.sprite#left0 --over hero.achj#WalkLeft/0 --in-game > left0.txt
             """),
         new("draw",
             "Turn a sprite, a sheet, a .frames file or a character grid into a PNG",
-            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--ops <ops.json> [--new-boxes] [--texture <file.png>]]\n       pngcli draw <hat.frames | image>... <out.png> --cells [--columns <n>] [--gap <n>]",
+            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--ops <ops.json> [--new-boxes] [--one-texture] [--gap <n>] [--texture <file.png>]]\n       pngcli draw <hat.frames | image>... <out.png> --cells [--columns <n>] [--gap <n>]",
             """
             A .sprite file is drawn with the layers that aren't hidden; "pngcli sprite --help" describes it.
             A .sheet file is drawn with every sprite in it; "pngcli cut --help" describes it.
@@ -53,12 +57,14 @@ static class Help
                                    Prints how to do that on a copy, so that the old one stays. Also names the chains that show the same boxes and don't get the drawing.
             --new-boxes            With --ops, gives every frame a new box, also when the drawing has room in the old one, so that
                                    the old frames stay on the sheet as they are.
+            --one-texture          With --ops, makes the frames that aren't in the .frames file show the new PNG too, so that the game loads one
+                                   texture. Without it, they stay on the old one, and the output says how many.
             --texture <file.png>   The PNG that the animation will use, if <out.png> gets copied there before running aecli. Default: <out.png>.
             --cells                Puts only these frames side by side on a new PNG, in equal boxes with room for the drawing, and
                                    prints the boxes. For a look, or for art that no animation file uses; for one that does, use --ops.
                                    Also takes images, such as several .sprite files. Smaller ones go in the middle at the bottom.
             --columns <n>          Boxes in a row, for --cells. Default: as many as make the picture nearly square.
-            --gap <n>              Transparent pixels around each box, for --cells. Default: 0.
+            --gap <n>              Transparent pixels around each box. With --ops, around each new box. Default: 1 for --ops, 0 for --cells.
             Any other file is a grid. It reads what "pngcli pixels" prints, or a grid written by hand:
 
               .AA.
@@ -385,14 +391,14 @@ static class Help
             """),
         new("follow",
             "Put one drawing, such as a hat, on every frame of an animation, moving along with the art",
-            "pngcli follow <hat.frames> <drawing> <frames>... [--on <frame>] [--at x,y] [--track x,y,w,h] [--behind | --around <layer>] [--mirrored]",
+            "pngcli follow <hat.frames> <drawing> <frames>... [--on <frame>] [--at x,y] [--track x,y,w,h] [--behind | --around <layer>] [--mirrored | --in-game]",
             """
             Compares the art around the drawing in the frame it was made for with every other frame, and writes where the drawing goes
             in each to a .frames file. When the file exists, adds to it. Draw the hat once, as a layer over one frame, then:
 
               pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
 
-            <drawing> is an image, layer or box of one.
+            <drawing> is an image, layer or box of one, or a point such as "point hand"; see below.
             <frames> are as in "boxes", or a box of a picture such as Sheet.png:0,0,32,48, or a whole one, such as walk0.sprite walk1.sprite.
             --on <frame>    The frame the drawing was made for; it is listed too. Default: the first of <frames>.
             --at x,y        Where the drawing's top-left corner goes in that frame; a layer is as big as its sprite. Left out, it is
@@ -404,6 +410,7 @@ static class Help
                             after it in front, such as a backpack and its strap. The layer itself is not drawn, so this also is the
                             way to follow several layers, such as a hat and its feather.
             --mirrored      Also every chain that shows the same boxes in the same order, such as WalkLeft for WalkRight.
+            --in-game       Draws and counts the way the game shows each frame; see below.
             Prints a line for each frame. "sure" is at least 98% the same art; look at one that is NOT SURE, which has the next best place
             behind it. It also names an earlier frame with the same box or picture, and frames that show such a box but weren't given.
             Under 60%, a frame shows another direction or pose, and gets a line with "#" in front, which leaves it out until you delete
@@ -423,7 +430,30 @@ static class Help
 
               WalkLeft/0 at 16,-6
 
-            Places are on the picture as it is on the sheet, so in a frame that the game mirrors, a bigger x moves the drawing to the left.
+            Places are on the picture as it is on the sheet, and the drawing is mirrored along with the frame. So in a frame that the game
+            mirrors, a bigger x moves the drawing to the left. With "in-game", the drawing and its places are as the game shows the frame:
+
+              drawing shield.sprite in-game on hero.achj
+
+              WalkLeft/0 at 7,23
+
+            A point is a place in each frame, such as a hand, for drawings to go to. Type it once, and the next drawing uses it too:
+
+              point hand in-game on hero.achj
+
+              WalkLeft/0 at 11,27
+              WalkLeft/1 at 10,26
+
+              drawing shield.sprite in-game on hero.achj
+
+              WalkLeft/* at hand -4,-4
+
+            "at hand -4,-4" puts the drawing's corner 4 to the left of the point and 4 above it, and "at hand" on it. Either of the two
+            can be in-game without the other. "points from hero-points.frames" uses the points of another file, also for the frames with the
+            same names of a second character. "follow" finds a point in the other frames, with --at for where it is in the first:
+
+              pngcli follow hero-points.frames "point hand" hero.achj#Walk* --at 11,27 --track 8,24,6,6
+
             Change the numbers of a line to move the drawing in that frame, or delete the line. What follows them is a name for titles. On a
             picture, a line starts with a box.
             For a part with a drawing for each pose, such as a cape, keep the poses as layers of one .sprite, and write the lines yourself when the
@@ -439,7 +469,7 @@ static class Help
 
             A frame can be in several drawings, such as this and a clasp in front. The first in the file is the furthest back.
             Frames that show the same box can have different drawings; "draw --ops" gives each its own box.
-            "pngcli preview look.png --frames hat.frames" shows every frame before and after, and "pngcli draw" makes the PNG;
+            "pngcli preview look.png --frames hat.frames" shows every frame before and after, or its points when it has only those, and "pngcli draw" makes the PNG;
             its --ops also writes the change to the animation, for "aecli edit".
             """,
             """
@@ -521,9 +551,12 @@ static class Help
                                      to see each frame before and after its drawing. Frames are shown as in the game, and the
                                      title says when that is mirrored, upside down or turned. --view shows them as on the sheet.
                                      Room that is empty in all of them is left out.
-                                     With several files, each file is a column and each frame a row, lined up by the offsets.
+                                     With several files, each file is a column and each frame a row, lined up by the offsets. Many rows go on
+                                     in a second part beside the first when that shows them larger.
+                                     A column can have a name: "Before=hero.achj#Walk*". Selections with the same name are one column.
             --zoom <n>               Picture pixels per image pixel. Default: 10, or the most that fits.
-            --columns <n>            Views in a row. Default: as many as make the picture nearly square, or one for each file of --frames.
+            --columns <n>            Views in a row. Default: as many as make the picture nearly square, or for a table the parts that show it largest;
+                                     there, 3 files with --columns 6 are two parts side by side.
             --onion                  Shows the view before, or the frame before in the same chain, faintly behind each one, so that jitter
                                      shows as a rim. The offsets of an animation's frames are only used to line up several files.
             Every view shows the same area, the one that holds all images. Views are lined up at the bottom of their first image, so a
@@ -536,7 +569,7 @@ static class Help
               pngcli preview look.png --view "Hat=head.png + hat.png@4,-3" --view "Cape behind=cape.png@2,20 + head.png"
               pngcli preview look.png --frames hat.frames
               pngcli preview look.png --frames hero.achj#Walk --onion --columns 4
-              pngcli preview look.png --frames hero.achj#Walk* --frames hero2.achj#Walk*
+              pngcli preview look.png --frames "Before=hero.achj#Walk*" --frames "New hat=hero2.achj#Walk*"
             """),
     ];
 

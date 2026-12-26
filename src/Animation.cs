@@ -14,6 +14,7 @@ namespace PngCli;
 record AnimationFrame(string Chain, int Number, string Image, Box Box, decimal X, decimal Y, bool FlipHorizontal, bool FlipVertical, bool FlipDiagonal)
 {
     public string Name => $"{Chain}/{Number}";
+    public Turn Turn => new(FlipHorizontal, FlipVertical, FlipDiagonal);
 }
 
 /// <summary>The frames of an .achj or .achx animation file, which is only ever read. An image of a frame is unflipped, as on its sheet.</summary>

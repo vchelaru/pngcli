@@ -84,6 +84,15 @@ jobs:
           "size 2,2`ncolors:`nA 27212A`nlayer end at -1,0`nAA" | Set-Content check/end.sprite
           "drawing end.sprite#end on walk.achj`nWalk/0-0 at 0,0" | Set-Content check/end.frames
           check/pngcli.exe draw check/end.frames check/ends.png --cells
+          '{"coordinateType":"Pixel","animationChains":[{"name":"Left","frames":[{"textureName":"drawn.png","rightCoordinate":2,"bottomCoordinate":2,"flipHorizontal":true}]},{"name":"Rest","frames":[{"textureName":"drawn.png","rightCoordinate":2,"bottomCoordinate":2}]}]}' | Set-Content check/left.achj
+          check/pngcli.exe pixels check/left.achj#Left/0 --in-game > check/left.txt
+          check/pngcli.exe draw check/left.txt check/left.png
+          check/pngcli.exe follow check/points.frames "point hand" check/left.achj#Left --at 0,1 --in-game
+          "points from points.frames`ndrawing end.sprite#end in-game on left.achj`nLeft/* at hand 1,0" | Set-Content check/held.frames
+          check/pngcli.exe draw check/held.frames check/held.png --ops check/held.json --new-boxes --one-texture --gap 2
+          if ((Get-Content check/held.json -Raw | ConvertFrom-Json).ops.Count -ne 3) { throw 'expected a region and two textures' }
+          check/pngcli.exe preview check/points.png --frames check/points.frames
+          check/pngcli.exe preview check/names.png --frames "Before=check/walk.achj" --frames "After=check/walk2.achj"
           check/pngcli.exe preview check/onion.png --view "A=check/red.sprite" --view "B=check/art.sprite" --onion --columns 1
           check/pngcli.exe preview check/frames.png --frames check/hat.frames
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"

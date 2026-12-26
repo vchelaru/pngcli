@@ -5,17 +5,19 @@ static class DrawCommand
     public static string Run(string[] argv)
     {
         var cells = argv.Contains("--cells");
-        var args = new Arguments("draw", argv, 2, "ops texture columns gap", output: 1, more: cells, flags: "cells new-boxes");
+        var args = new Arguments("draw", argv, 2, "ops texture columns gap", output: 1, more: cells, flags: "cells new-boxes one-texture");
         var (ops, texture) = (args.Get("ops"), args.Get("texture"));
         if (cells && ops != null) throw new CliError("give --cells for a new PNG with only the frames, or --ops to put them into their sheet, not both");
-        if (ops == null && (texture != null || args.Has("new-boxes"))) throw new CliError("--texture and --new-boxes are only for --ops");
-        if (!cells && (args.Get("columns") ?? args.Get("gap")) != null) throw new CliError("--columns and --gap are only for --cells");
+        if (ops == null && (texture != null || args.Has("new-boxes") || args.Has("one-texture"))) throw new CliError("--texture, --new-boxes and --one-texture are only for --ops");
+        if (!cells && args.Get("columns") != null) throw new CliError("--columns is only for --cells");
+        if (!cells && ops == null && args.Get("gap") != null) throw new CliError("--gap is only for --cells and --ops");
+        int? gap = args.Get("gap") is { } gapText ? Box.ParsePixels("gap", gapText, 0, 256) : null;
         var (file, output) = (args.Positional[0], args.Positional[^1]);
         if (cells)
             return DrawCells([.. args.Positional.SkipLast(1)], output, args.Get("columns") is { } columns ? Box.ParsePixels("columns", columns, 1, Image.MaxSide) : null,
-                args.Get("gap") is { } gap ? Box.ParsePixels("gap", gap, 0, 256) : 0);
+                gap ?? 0);
         if (!File.Exists(file)) throw new CliError($"file not found: {file}");
-        if (ops != null && FrameList.IsFrameList(file)) return DrawIntoSheet(file, output, ops, texture, args.Has("new-boxes"));
+        if (ops != null && FrameList.IsFrameList(file)) return DrawIntoSheet(file, output, ops, texture, args.Has("new-boxes"), gap ?? 1, args.Has("one-texture"));
         if (FrameList.IsFrameList(file)) return DrawFrames(FrameList.Load(file, new()).Frames, output);
         if (ops != null) throw new CliError($"--ops is for a {FrameList.Extension} file");
         if (Image.IsPng(File.ReadAllBytes(file))) throw new CliError($"{file} is a PNG; draw takes a sprite, a sheet or a grid, such as the output of \"pngcli pixels\"");
@@ -27,14 +29,14 @@ static class DrawCommand
 
     static string Size(Image image) => $$"""{"width":{{image.Width}},"height":{{image.Height}}}""";
 
-    static string DrawIntoSheet(string file, string output, string opsFile, string? texture, bool newBoxes)
+    static string DrawIntoSheet(string file, string output, string opsFile, string? texture, bool newBoxes, int gap, bool oneTexture)
     {
         var files = new ReadFiles();
         var entries = FrameList.Load(file, files).Frames;
         Image.CheckOutput(output, Inputs(entries));
         if (!opsFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) throw new CliError($"--ops must be a .json file: {opsFile}");
         if (Path.GetDirectoryName(Path.GetFullPath(opsFile)) is var folder && !Directory.Exists(folder)) throw new CliError($"folder not found: {folder}");
-        var update = new SheetUpdate(file, entries, files, newBoxes);
+        var update = new SheetUpdate(file, entries, files, newBoxes, gap, oneTexture);
         update.Image.Write(output);
         File.WriteAllText(opsFile, update.Operations(texture ?? output));
         return update.Report(opsFile, texture ?? output);

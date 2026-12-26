@@ -261,36 +261,99 @@ public class VariantTests
 
     // Several files as columns
 
+    /// <summary>The 20x20 picture of a 2x2 view in a column and row of a table, as PNG.</summary>
+    /// <param name="titles">The letters of the longest row title.</param>
+    /// <param name="letters">The letters of the longest title of a column or cell.</param>
+    static string Cell(string table, int column, int row, int titles, int letters) =>
+        $"{table}:{16 + titles * 12 - 2 + 8 + column * (letters * 12 - 2 + 8)},{36 + row * 28},20,20";
+
+    static void ShowsBox(string cell, string folder, int left)
+    {
+        var alone = NewPath();
+        Cli.Run("preview", alone, "--view", $"A={In(folder, "art.png")}:{left},0,2,2");
+        Assert.Equal(Same, Cli.Run("diff", cell, $"{alone}:16,36,20,20"));
+    }
+
     [Fact]
     public void EachFileIsAColumnAndEachFrameARow()
     {
         var folder = Folder();
         File.WriteAllText(In(folder, "b.achj"), Chains(("Stand", [Json(6)]), ("Walk", [Json(4), Json(6)]), ("New", [Json(6)])));
-        var (shown, byHand) = (NewPath(), NewPath());
-        Cli.Run("preview", shown, "--frames", In(folder, "a.achj#Walk"), "--frames", In(folder, "a.achj#Stand"), "--frames", In(folder, "b.achj#Walk/1"), "--frames", In(folder, "b.achj#New"));
-        string View(string title, int left) => $"{title}={In(folder, "art.png")}:{left},0,2,2";
-        // A frame that is missing in a file leaves an empty place with a title.
-        Cli.Run("preview", byHand, "--columns", "2", "--view", View("Walk/0 a", 0), "--view", View("no Walk/0 in b", 0), "--view", View("Walk/1 a", 2), "--view", View("Walk/1 b", 6),
-            "--view", View("Stand/0 a", 4), "--view", View("no Stand/0 in b", 0), "--view", View("no New/0 in a", 0), "--view", View("New/0 b", 6));
-        var (pixels, expected) = (PixelsOf(shown), PixelsOf(byHand));
-        Assert.Equal(expected.Length, pixels.Length);
-        // A cell is 142 wide, and a row two lines of title, 20 pixels of picture and a gap.
-        const int width = 332;
-        for (var i = 0; i < pixels.Length; i++)
+        var shown = NewPath();
+        // Titles are there once: 7 letters for "Stand/0" at the left, and 8 above a column for "no frame" in its cells.
+        Assert.Contains("\"width\":318,\"height\":156,\"zoom\":10", Cli.Run("preview", shown, "--columns", "2", "--frames", In(folder, "a.achj#Walk"), "--frames", In(folder, "a.achj#Stand"), "--frames", In(folder, "b.achj#Walk/1"), "--frames", In(folder, "b.achj#New")));
+        foreach (var (column, row, left) in new[] { (0, 0, 0), (0, 1, 2), (1, 1, 6), (0, 2, 4), (1, 3, 6) }) ShowsBox(Cell(shown, column, row, 7, 8), folder, left);
+        // A frame that is missing in a file is said to be, without the squares of an empty picture.
+        foreach (var (column, row) in new[] { (1, 0), (1, 2), (0, 3) })
         {
-            var (column, row) = ((i % width - 16) / 158, (i / width - 16) / 76);
-            var isPicture = (i / width - 16) % 76 >= 40;
-            if (isPicture && (column, row) is (1, 0) or (1, 2) or (0, 3)) continue;
-            Assert.Equal(expected[i], pixels[i]);
+            var cell = Cli.Run("pixels", Cell(shown, column, row, 7, 8));
+            Assert.Contains("FFFFFF", cell);
+            Assert.DoesNotContain("CCCCCC", cell);
         }
         Refusal.Contains("--columns must be a multiple of 2", "preview", shown, "--frames", In(folder, "a.achj"), "--frames", In(folder, "b.achj"), "--columns", "3");
-        // One row for each frame, also when more would fit in one.
-        File.WriteAllText(In(folder, "a.achj"), Chains(("A", [.. Enumerable.Repeat(Json(0), 9)])));
-        File.Copy(In(folder, "a.achj"), In(folder, "b.achj"), overwrite: true);
-        Assert.Contains("\"width\":164,", Cli.Run("preview", shown, "--frames", In(folder, "a.achj"), "--frames", In(folder, "b.achj")));
-        File.WriteAllText(In(folder, "a.achj"), Chains(("Walk", [Json(0), Json(2)])));
         // One file given twice stays one list.
         Assert.Contains("\"width\":102,", Cli.Run("preview", shown, "--frames", In(folder, "a.achj#Walk/0"), "--frames", In(folder, "a.achj#Walk/1"), "--columns", "1"));
+    }
+
+    [Fact]
+    public void ALongTableGoesOnBesideItselfWithItsTitlesWhenThatShowsMore()
+    {
+        var folder = Folder();
+        File.WriteAllText(In(folder, "a.achj"), Chains(("A", [.. Enumerable.Range(0, 75).Select(i => Json(i % 4 * 2))])));
+        File.Copy(In(folder, "a.achj"), In(folder, "b.achj"));
+        var shown = NewPath();
+        string[] args = ["preview", shown, "--frames", In(folder, "a.achj"), "--frames", In(folder, "b.achj")];
+        // 75 rows of 28 are more than 2000, so there are 38 and then 37 more. A part is 46 for "A/74" and two cells of 20.
+        var (width, height) = (2 * 16 + 2 * (46 + 2 * 28) + 32, 2 * 16 + 20 + 38 * 28 - 8);
+        Assert.Contains($"\"width\":{width},\"height\":{height},\"zoom\":10", Cli.Run(args));
+        ShowsBox($"{shown}:{16 + 46 + 8},36,20,20", folder, 0);
+        ShowsBox($"{shown}:{16 + 134 + 46 + 8 + 28},{36 + 28},20,20", folder, 39 % 4 * 2);
+        // The titles of the columns are above both parts.
+        Assert.Equal(Same, Cli.Run("diff", $"{shown}:{16 + 54},16,48,18", $"{shown}:{16 + 134 + 54},16,48,18"));
+        // Asked for one part, it gets smaller. The number of columns says how many parts there are.
+        Refusal.Contains("what fits: --columns 4 --zoom 10", [.. args, "--columns", "2"]);
+        Assert.Contains($"\"width\":{2 * 16 + 3 * 102 + 2 * 32},", Cli.Run([.. args, "--columns", "6"]));
+        // What the message says to use does fit.
+        var message = Assert.Throws<CliError>(() => Cli.Run([.. args, "--zoom", "200"])).Message;
+        foreach (var fitting in message[(message.IndexOf("fits: ") + 6)..].Split(", or ")) Assert.StartsWith("{\"width\":", Cli.Run([.. args, .. fitting.Split(' ')]));
+    }
+
+    [Fact]
+    public void AColumnCanHaveAName()
+    {
+        var folder = Folder();
+        File.WriteAllText(In(folder, "b.achj"), Chains(("Walk", [Json(4), Json(6)]), ("Stand", [Json(6)])));
+        var (a, b) = (In(folder, "a.achj"), In(folder, "b.achj"));
+        var (named, other, plain) = (NewPath(), NewPath(), NewPath());
+        // The second selection from a file with a name goes in the same column, also without the name. "Before" is 6 letters.
+        Assert.Contains($"\"width\":{32 + 82 + 8 + 70 + 8 + 70},", Cli.Run("preview", named, "--frames", $"Before={a}#Walk", "--frames", $"After={b}#Walk", "--frames", $"{a}#Stand", "--frames", $"After={b}#Stand"));
+        ShowsBox(Cell(named, 0, 2, 7, 6), folder, 4);
+        ShowsBox(Cell(named, 1, 2, 7, 6), folder, 6);
+        // The name is what is written there.
+        Cli.Run("preview", plain, "--view", $"Before={In(folder, "art.png")}:0,0,2,2");
+        Assert.Equal(Same, Cli.Run("diff", $"{named}:106,16,70,18", $"{plain}:16,16,70,18"));
+        // One name for frames of two files is one column, and one column with a name is a table too.
+        Assert.Contains($"\"width\":{32 + 82 + 8 + 34},", Cli.Run("preview", other, "--frames", $"All={a}#Walk", "--frames", $"All={b}#Stand"));
+        ShowsBox($"{other}:106,{36 + 2 * 28},20,20", folder, 6);
+
+        Refusal.Contains("column \"All\" has Walk/0 from", "preview", other, "--frames", $"All={a}#Walk", "--frames", $"All={b}#Walk");
+        Refusal.Contains("use --view", "preview", other, "--frames", $"A={In(folder, "art.png")}:0,0,2,2");
+        Refusal.Contains("expected --frames", "preview", other, "--frames", $"={a}#Walk");
+        // A file with the sign in its name still works.
+        File.Copy(a, In(folder, "x=y.achj"));
+        Assert.Contains("\"width\":", Cli.Run("preview", other, "--frames", In(folder, "x=y.achj#Walk")));
+    }
+
+    [Fact]
+    public void TheRowSaysHowTheGameTurnsTheFrame()
+    {
+        var folder = Folder();
+        File.WriteAllText(In(folder, "b.achj"), Chains(("Turn", [Json(0)])));
+        File.Copy(In(folder, "a.achj"), In(folder, "c.achj"));
+        // "mirrored" goes below "Turn/0," when it is so in each column, and otherwise there is the name of the column too.
+        Assert.Contains($"\"width\":{32 + 94 + 2 * (8 + 20)},", Cli.Run("preview", NewPath(), "--frames", In(folder, "a.achj#Turn"), "--frames", In(folder, "c.achj#Turn")));
+        Assert.Contains($"\"height\":{32 + 20 + 40},", Cli.Run("preview", NewPath(), "--frames", In(folder, "a.achj#Turn"), "--frames", In(folder, "c.achj#Turn")));
+        Assert.Contains($"\"width\":{32 + 130 + 2 * (8 + 20)},", Cli.Run("preview", NewPath(), "--frames", In(folder, "a.achj#Turn"), "--frames", In(folder, "b.achj#Turn")));
     }
 
     [Fact]

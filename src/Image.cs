@@ -109,7 +109,8 @@ class Image(int width, int height, byte[] pixels)
 
     /// <summary>The first spot, rows top to bottom and then left to right, where every pixel is transparent, or null.</summary>
     /// <param name="taken">Boxes that are in use even where they are transparent.</param>
-    public (int X, int Y)? FindFree(int width, int height, List<Box> taken)
+    /// <param name="gap">How many pixels around the spot have to be free too, as far as they are on the image.</param>
+    public (int X, int Y)? FindFree(int width, int height, List<Box> taken, int gap = 0)
     {
         // The number of visible pixels above and to the left of each corner.
         var stride = Width + 1;
@@ -122,8 +123,11 @@ class Image(int width, int height, byte[] pixels)
             }
         for (var y = 0; y + height <= Height; y += Step)
             for (var x = 0; x + width <= Width; x += Step)
-                if (sums[(y + height) * stride + x + width] - sums[y * stride + x + width] - sums[(y + height) * stride + x] + sums[y * stride + x] == 0
-                    && !taken.Exists(new Box(x, y, width, height).Overlaps)) return (x, y);
+            {
+                var (left, top, right, bottom) = (Math.Max(0, x - gap), Math.Max(0, y - gap), Math.Min(Width, x + width + gap), Math.Min(Height, y + height + gap));
+                if (sums[bottom * stride + right] - sums[top * stride + right] - sums[bottom * stride + left] + sums[top * stride + left] == 0
+                    && !taken.Exists(new Box(left, top, right - left, bottom - top).Overlaps)) return (x, y);
+            }
         return null;
     }
 

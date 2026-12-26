@@ -25,13 +25,19 @@ class SheetUpdate
     readonly string framesFile, animationFile;
     readonly AnimationFrame[] all;
     readonly List<Change> changes = [];
+    readonly int gap;
+    readonly bool oneTexture;
+    /// <summary>Frames that aren't in the .frames file and are on the sheet that this makes a copy of.</summary>
+    readonly AnimationFrame[] rest;
 
     public Image Image { get; private set; }
 
     /// <param name="newBoxes">Whether frames with enough room move too, so that nothing on the sheet changes.</param>
-    public SheetUpdate(string framesFile, List<FrameList.DrawnFrame> entries, ReadFiles files, bool newBoxes)
+    /// <param name="gap">Free pixels between a new box and other art.</param>
+    /// <param name="oneTexture">Whether the operations also make the rest of the animation show the new PNG.</param>
+    public SheetUpdate(string framesFile, List<FrameList.DrawnFrame> entries, ReadFiles files, bool newBoxes, int gap, bool oneTexture)
     {
-        (this.framesFile, animationFile) = (framesFile, entries[0].Frame.Source);
+        (this.framesFile, animationFile, this.gap, this.oneTexture) = (framesFile, entries[0].Frame.Source, gap, oneTexture);
         foreach (var entry in entries)
         {
             if (!Animation.IsAnimation(entry.Frame.Source)) throw new CliError($"line {entry.Line}: --ops is for frames of an animation file, and {entry.Frame.Name} is a box of a picture; leave out --ops");
@@ -57,6 +63,7 @@ class SheetUpdate
             }
         }
 
+        rest = [.. all.Where(f => SamePath(f.Image, old[0].Image) && !old.Contains(f))];
         var source = entries[0].Frame.Picture.Image;
         Image = source.Part(source.Whole);
         Place();
@@ -88,12 +95,12 @@ class SheetUpdate
             {
                 // The frames of a chain stay next to each other when there is room for that.
                 var (width, height) = (chain.Key.Width, chain.Key.Height);
-                if (Image.FindFree(width * cells.Count, height, used) is var (left, top))
-                    for (var i = 0; i < cells.Count; i++) cells[i].Target = new(left + i * width, top, width, height);
+                if (Image.FindFree((width + gap) * cells.Count - gap, height, used, gap) is var (left, top))
+                    for (var i = 0; i < cells.Count; i++) cells[i].Target = new(left + i * (width + gap), top, width, height);
                 else
                     foreach (var cell in cells)
                     {
-                        var spot = Image.FindFree(width, height, used) ?? AddRows(width, height);
+                        var spot = Image.FindFree(width, height, used, gap) ?? AddRows(width, height);
                         used.Add(cell.Target = new(spot.X, spot.Y, width, height));
                     }
                 used.AddRange(cells.Select(c => c.Target));
@@ -104,6 +111,9 @@ class SheetUpdate
         (int X, int Y) AddRows(int width, int height)
         {
             var y = (Image.Height + Image.Step - 1) / Image.Step * Image.Step;
+            // Art can reach down to the edge, and new cells of an earlier chain do.
+            var above = Math.Max(0, y - gap);
+            if (above < Image.Height && new Box(0, above, Math.Min(width + gap, Image.Width), Image.Height - above) is var edge && (Image.Visible(edge) != null || used.Exists(edge.Overlaps))) y += gap;
             if (Math.Max(width, Image.Width) > Image.MaxSide || y + height > Image.MaxSide) throw new CliError($"no transparent {width}x{height} spot on the sheet, and it can't get bigger than {Image.MaxSide} a side");
             var bigger = new Image(Math.Max(width, Image.Width), y + height);
             Image.CopyTo(bigger, 0, 0);
@@ -121,12 +131,14 @@ class SheetUpdate
         foreach (var change in changes)
         {
             var (frame, target) = (Text(change.Old.Name), change.Target);
-            if (!SamePath(texture, change.Old.Image)) lines.Add($$"""{"op":"set-frame-texture","frame":{{frame}},"texture":{{Text(Path.GetRelativePath(folder, Path.GetFullPath(texture)).Replace('\\', '/'))}}}""");
+            if (!SamePath(texture, change.Old.Image)) lines.Add(TextureOf(change.Old, texture));
             if (target != change.Old.Box) lines.Add($$"""{"op":"set-frame-region","frame":{{frame}},"region":"{{target}}"}""");
             if (Offset(change) is var (x, y) && (x, y) != (change.Old.X, change.Old.Y)) lines.Add($$"""{"op":"set-frame-offset","frame":{{frame}},"x":{{Number(x)}},"y":{{Number(y)}}}""");
         }
+        if (oneTexture && !SamePath(texture, changes[0].Old.Image)) lines.AddRange(rest.Select(f => TextureOf(f, texture)));
         return $"{{\"ops\":[\n{string.Join(",\n", lines)}\n]}}\n";
 
+        string TextureOf(AnimationFrame frame, string file) => $$"""{"op":"set-frame-texture","frame":{{Text(frame.Name)}},"texture":{{Text(Path.GetRelativePath(folder, Path.GetFullPath(file)).Replace('\\', '/'))}}}""";
         static string Text(string text) => $"\"{JsonEncodedText.Encode(text, System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
     }
 
@@ -165,6 +177,10 @@ class SheetUpdate
             foreach (var drawing in group.First().With!.Entry.Entries.Select(e => e.Drawing))
                 text.Append($"  pngcli follow {Quote(Short(framesFile))} {Quote(Short(Path.Combine(Path.GetDirectoryName(framesFile) ?? "", drawing.File)))} {string.Join(' ', names.Select(n => Quote($"{Short(animationFile)}#{n}")))} --on {Quote($"{Short(animationFile)}#{group.First().With!.Old.Name}")}{drawing.Options}\n");
         }
+        // The new PNG is a copy of the sheet, so the frames that were left out can show it too, and the game then loads one texture instead of two.
+        if (rest.Length > 0 && !SamePath(texture, changes[0].Old.Image))
+            text.Append(oneTexture ? $"The other {rest.Length} frame(s) that were on {Path.GetFileName(changes[0].Old.Image)} show {Path.GetFileName(texture)} too, which has the same art in their boxes\n"
+                : $"TWO TEXTURES: {rest.Length} other frame(s) of the animation still show {Path.GetFileName(changes[0].Old.Image)}. {Path.GetFileName(texture)} has their art too; add --one-texture to this command to make them show it\n");
         // aecli writes over the file it is given. The copy stays in the same folder, because that is what the textures are relative to.
         var copy = Path.Combine(Path.GetDirectoryName(animationFile) ?? "", Path.GetFileNameWithoutExtension(texture) + Path.GetExtension(animationFile));
         if (SamePath(copy, animationFile)) copy = Path.ChangeExtension(copy, null) + "-new" + Path.GetExtension(copy);

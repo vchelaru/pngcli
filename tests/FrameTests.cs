@@ -380,7 +380,7 @@ public class FrameTests
             """{"op":"set-frame-region","frame":"Walk/0","region":"0,16,8,10"}""",
             """{"op":"set-frame-texture","frame":"Walk/1","texture":"../new.png"}""",
             """{"op":"set-frame-region","frame":"Walk/1","region":"16,16,8,10"}"""], ops);
-        Assert.StartsWith("Walk/0 0,0,8,8 -> 0,16,8,10, offset 0,0\nWalk/1 8,0,8,8 -> 16,16,8,10, offset 0,0\nNext, with ", report);
+        Assert.StartsWith("Walk/0 0,0,8,8 -> 0,16,8,10, offset 0,0\nWalk/1 8,0,8,8 -> 16,16,8,10, offset 0,0\nTWO TEXTURES: 3 other frame(s) of the animation still show sheet.png. new.png has their art too; add --one-texture to this command to make them show it\nNext, with ", report);
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "sheet.png"), sheet + ":0,0,32,8"));
         Assert.Equal(before, File.ReadAllText(In(folder, "anim/hero.achj")));
     }
@@ -431,7 +431,56 @@ public class FrameTests
     public void FreeSpotsAreNotInFramesThatAreBlank()
     {
         var folder = Roomy($"{Chain("A")}, {Chain("Blank", "16,0,32,8")}");
-        Assert.Contains("\"region\":\"48,0,4,6\"", IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,-2\n").Ops[1]);
+        const string text = "drawing hat.sprite on a.achj\nA/0 at 1,-2\n";
+        Assert.Contains("\"region\":\"48,0,4,6\"", IntoSheet(folder, text, "--gap", "0").Ops[1]);
+        // A new box keeps a pixel away from that one too.
+        Assert.Contains("\"region\":\"0,16,4,6\"", IntoSheet(folder, text).Ops[1]);
+    }
+
+    [Theory]
+    [InlineData("", 0, 16), InlineData("--gap 0", 16, 0), InlineData("--gap 1", 0, 16), InlineData("--gap 3", 0, 16), InlineData("--gap 12", 32, 16)]
+    public void ANewBoxKeepsAGapToOtherArt(string options, int left, int top)
+    {
+        var folder = Roomy(Chain("A"));
+        // 64x32 with the 4x4 frame, a pixel at 20,0 right of the 4x4 spot at 16,0, one at 31,0, one at 63,15, and one at 10,28.
+        var pixels = PixelsOf(In(folder, "sheet.png"));
+        foreach (var at in new[] { 20, 31, 48, 15 * 64 + 63, 28 * 64 + 10 }) pixels[at] = K;
+        File.Copy(WritePng(64, pixels), In(folder, "sheet.png"), overwrite: true);
+        var (_, ops, sheet) = IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,0\n", ["--new-boxes", .. options.Split(' ', StringSplitOptions.RemoveEmptyEntries)]);
+        Assert.Contains($"\"region\":\"{left},{top},4,4\"", ops[1]);
+        Assert.Equal(pixels.Length, PixelsOf(sheet).Length);
+    }
+
+    [Fact]
+    public void NewBoxesOfAChainKeepTheGapToEachOther()
+    {
+        // Two 16 wide frames in a row fill two steps, so with a gap they need more, also when the sheet has to get rows.
+        var folder = Roomy($$"""{ "name": "A", "frames": [{{string.Join(", ", new[] { 0, 16 }.Select(x => $"{{ \"textureName\": \"sheet.png\", \"leftCoordinate\": {x}, \"topCoordinate\": 0, \"rightCoordinate\": {x + 16}, \"bottomCoordinate\": 32 }}"))}}] }""", 80);
+        const string text = "drawing hat.sprite on a.achj\nA/* at 1,0\n";
+        Assert.Equal(["32,0,16,32", "48,0,16,32"], Regions(IntoSheet(folder, text, "--new-boxes", "--gap", "0").Ops));
+        Assert.Equal(["48,0,16,32", "0,33,16,32"], Regions(IntoSheet(folder, text, "--new-boxes").Ops).Select(r => r));
+
+        static IEnumerable<string> Regions(string[] ops) => ops.Where(o => o.Contains("region")).Select(o => o.Split('"')[^2]);
+    }
+
+    [Theory]
+    [InlineData(".achj"), InlineData(".achx")]
+    public void TheWholeAnimationCanMoveToTheNewTexture(string type)
+    {
+        var folder = Folder();
+        var text = OnHero.Replace(".achj", type) + "Walk/0 at 0,-3\n";
+        var (told, two, _) = IntoSheet(folder, text);
+        var (report, one, _) = IntoSheet(folder, text, "--one-texture");
+        string[] others = type == ".achj" ? ["Walk/1", "Walk/2", "Side/0", "SideFlipped/0"] : ["Walk/1", "Walk/2", "Side/0"];
+        Assert.Contains($"\nTWO TEXTURES: {others.Length} other frame(s) of the animation still show sheet.png. ", told);
+        Assert.Contains("add --one-texture", told);
+        Assert.Equal([.. two, .. others.Select(f => $$"""{"op":"set-frame-texture","frame":"{{f}}","texture":"../new.png"}""")], one);
+        Assert.DoesNotContain("TWO TEXTURES", report);
+        Assert.Contains($"The other {others.Length} frame(s) that were on sheet.png show new.png too", report);
+        // Over the old PNG there is only one anyway.
+        var (same, ops, _) = IntoSheet(folder, text, "--one-texture", "--texture", In(folder, "sheet.png"));
+        Assert.DoesNotContain("texture", string.Join('\n', ops));
+        Assert.DoesNotContain("other", same);
     }
 
     [Fact]
@@ -505,7 +554,10 @@ public class FrameTests
         var folder = Roomy(Chain("A"));
         Refusal.Contains("--ops is for a .frames file", "draw", In(folder, "hat.sprite"), NewPath(), "--ops", NewPath(".json"));
         Refusal.Contains("not both", "draw", In(folder, "hat.frames"), NewPath(), "--cells", "--ops", NewPath(".json"));
-        Refusal.Contains("--texture and --new-boxes are only for --ops", "draw", In(folder, "hat.sprite"), NewPath(), "--texture", "a.png");
+        Refusal.Contains("--texture, --new-boxes and --one-texture are only for --ops", "draw", In(folder, "hat.sprite"), NewPath(), "--texture", "a.png");
+        Refusal.Contains("--texture, --new-boxes and --one-texture are only for --ops", "draw", In(folder, "hat.sprite"), NewPath(), "--one-texture");
+        Refusal.Contains("--gap is only for --cells and --ops", "draw", In(folder, "hat.sprite"), NewPath(), "--gap", "1");
+        Refusal.Contains("--columns is only for --cells", "draw", In(folder, "hat.frames"), NewPath(), "--ops", NewPath(".json"), "--columns", "1");
     }
 
     // Behind the art
