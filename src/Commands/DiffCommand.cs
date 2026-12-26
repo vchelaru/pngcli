@@ -7,6 +7,7 @@ static class DiffCommand
 
     public static string Run(string[] argv)
     {
+        if (argv.Contains("--relation")) return Relations(argv);
         var args = new Arguments("diff", argv, 2, "out empty", repeatable: "ignore");
         var files = new ReadFiles();
         var (first, second) = (Picture.Read(args.Positional[0], files: files), Picture.Read(args.Positional[1], files: files));
@@ -60,6 +61,25 @@ static class DiffCommand
             : [Box.Parse(text)];
 
         static bool IsBoxList(string text) => !FrameList.IsFrameList(text) && Animation.FileEnd(text) < 0 && Box.TryParse(text) == null && File.Exists(text);
+    }
+
+    /// <summary>How each picture relates to the first one. Those with the same answer are on one line.</summary>
+    static string Relations(string[] argv)
+    {
+        var args = new Arguments("diff", argv, 1, "out empty", repeatable: "ignore", more: true, flags: "relation");
+        if (new[] { "out", "ignore" }.FirstOrDefault(o => args.Get(o) != null) is { } option) throw new CliError($"--{option} can't be used with --relation");
+        var files = new ReadFiles();
+        var given = args.Get("empty");
+        var empty = given != null ? Empty.Parse(given) : [];
+        var frames = args.Positional.SelectMany(t => Frame.Find(t, files).Select(f => (Name: Animation.IsAnimation(f.Source) ? f.Text : t, Image: Empty.Clear(f.Picture.Image.Part(f.Picture.Box), empty)))).ToArray();
+        if (frames.Length < 2) throw new CliError("--relation needs at least two pictures or frames");
+        var names = Picture.ShortNames([.. frames.Select(f => f.Name)]);
+        var first = frames[0].Image;
+        var lines = frames.Zip(names).Skip(1).Select(f => (Name: f.Second, Text: Relation.Describe(first, f.First.Image))).GroupBy(f => f.Text)
+            .Select(g => $"{string.Join(", ", g.Select(f => f.Name))}: {g.Key}");
+        var hint = given == null && Empty.Background(first) is { } around && frames.Skip(1).Any(f => !f.Image.LooksLike(first) && Empty.Background(f.Image) == around)
+            ? $"\nnote: {Grid.Hex(around)} is at least half of the edge of these pictures; --empty {Grid.Hex(around)} treats it as transparent" : "";
+        return $"first: {names[0]}, {first.Width}x{first.Height}\n{string.Join('\n', lines)}{hint}";
     }
 
     /// <summary>How far the second image is the first one moved, when that explains most of what differs, and how many pixels differ then.</summary>

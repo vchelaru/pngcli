@@ -38,6 +38,14 @@ pngcli preview look.png --view "Before=Sheet.png:0,0,32,48" --view "After=head.s
 pngcli draw head.sprite head.png
 ```
 
+`diff --relation` says how pictures, or the frames of an animation, are made from the first one: the same, mirrored around which line, moved by x,y, or part by part. `tiles` counts the different tiles of a tile set, lists the cells of each, and prints the pixel difference where two edges meet:
+
+```
+pngcli diff walk0.png walk1.png walk2.png --relation
+pngcli tiles Tiles.png --grid 16,16
+pngcli tiles Tiles.png --grid 16,16 --field 3,0 --out field.png --beside "3,0 4,0"
+```
+
 A `.sheet` lists sprites and where each goes on a sprite sheet. `cut` makes one from an existing sheet PNG and a list of boxes, and `draw` writes it as a PNG again:
 
 ```
@@ -116,6 +124,8 @@ pngcli preview look.png --frames "Before=hero.achx" --frames "Second hero=hero2.
 - Animation files are read only with Pixel coordinates, not UV.
 - `boxes` guesses. Sprites that touch come out as one until `--grid` splits them; it suggests how, but misses some and can take a single big drawing for tiles. Letters drawn with an outline or in several colors can come out as sprites.
 - `recolors` doesn't find a copy that has two of the colors made one.
+- `diff --relation` finds only exact relations. A move that takes parts out of the picture both sideways and up or down is not called a fit; only its count of differing pixels is printed.
+- `tiles` reads tiles with no space between them.
 - `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it is NOT SURE of. `--track` follows one part of the art, such as a hat, when the rest moves on its own.
 - `repaint` finds clothes by the art around each pixel. Check the places it is NOT SURE of, and recolor a frame of each view that looks different.
 - PNGs with 16 bits per channel are refused.

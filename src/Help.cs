@@ -564,8 +564,8 @@ static class Help
               pngcli place Sheet.png walk0.sprite walk1.sprite NewSheet.png --at 256,0 --at 288,0
             """),
         new("diff",
-            "Count the pixels that differ between two images, layers or boxes of the same size",
-            "pngcli diff <a> <b> [--ignore <x,y,w,h | hero.achj#chain | boxes.txt>]... [--empty <colors>] [--out <diff.png>]",
+            "Count the pixels that differ between two images, layers or boxes, or say how they are mirrored or moved",
+            "pngcli diff <a> <b> [--ignore <x,y,w,h | hero.achj#chain | boxes.txt>]... [--empty <colors>] [--out <diff.png>] | <image | hero.achj#chain>... --relation [--empty <colors>]",
             """
             Each is a .png, .sprite or .sheet, then optionally a layer of the sprite and the box to compare: art.sprite#head:x,y,w,h.
             A layer is a picture as big as its sprite with nothing else in it, hidden or not.
@@ -578,12 +578,52 @@ static class Help
                                or the list from "boxes" for what its notes left out; its background colors are then used too. "different":0 then means that nothing else changed. Adds ignored (count of pixels that differ there).
             --empty <colors>   Treat these colors as transparent in both, to compare a sprite with a sheet that has a background.
             --out <diff.png>   Also write <a> at a quarter of its opacity, with the pixels that differ in solid magenta.
+            --relation         Print how each picture relates to the first one: the same, mirrored, moved x,y to the right and down, or
+                               mirrored and moved. Takes any number of pictures or frames, also of different sizes; frames are
+                               compared as they are on the sheet. Columns and rows are counted from the top-left corner of each box.
+                               Only relations that fit every pixel are said, and all of them when several fit, as with a symmetric
+                               picture. When a move takes a part out of the picture, says how many pixels that is.
+                               When none fits all of it, splits the picture into the fewest parts, by rows and by columns, that one
+                               fits each, such as "rows 0..7 the same; rows 8..15 mirrored left-right around the middle". A row that
+                               fits two parts is in the first. Rows of the first picture that are nowhere in the other one are not
+                               named. A move, or a mirror line other than the middle, is only said for 3 rows or columns or more.
+                               When neither split covers all of it, also prints how many pixels differ for each relation tried: the
+                               same and mirrored around the middle, and each of these moved so that the top-left corners of the boxes
+                               around all that isn't transparent meet. Pixels that a move takes out of the picture count too.
+                               Pictures with the same answer share a line. Can't be used with --out or --ignore.
             """,
             """
             pngcli diff Sheet.png NewSheet.png --out diff.png
               pngcli diff Sheet.png:0,0,32,48 head.sprite#head:2,12,32,48
               pngcli diff Sheet.png NewSheet.png --ignore hero.achj#WalkDown
               pngcli diff Sheet.png Rebuilt.png --ignore boxes.txt
+              pngcli diff Sheet.png:0,0,16,16 Sheet.png:16,0,16,16 --relation
+              pngcli diff hero.achj#Walk --relation
+            """),
+        new("tiles",
+            "Count the different tiles of a tile set, list the cells of each, and compare edges that meet",
+            "pngcli tiles <image> --grid w,h [--field <cell> [--out <look.png>]] [--beside \"<cell> <cell>\"]... [--above \"<cell> <cell>\"]... [--empty <colors>]",
+            """
+            <image> is a .png, .sprite or .sheet, optionally with a box, such as Tiles.png:0,0,128,64. --grid is the size of a tile,
+            counted from the top-left corner. A cell is column,row from 0,0. 2..5,0..1 is columns 2 to 5 of rows 0 and 1.
+            Prints how many cells are empty, how many tiles are different, and how many when mirrored ones count as one. Empty cells are
+            in neither. Then the empty cells, the cells whose tile is nowhere else, and a line for each other tile, named by its first cell,
+            with the cells that have it and those that have it mirrored. "left-right or up-down" means that both give the same
+            picture. Lists up to 100 tiles, and says how many more there are.
+            With any of the next three options, prints only what they ask for: how many of the pixel pairs that meet differ, the average over
+            all pairs, the largest, and each row or column that differs. A difference is the largest one in red, green, blue or
+            opacity, from 0 to 255. Against a fully transparent pixel only opacity counts.
+            --field <cell>       The tile beside itself and above itself.
+            --out <look.png>     With --field: also a picture of the tile 4 times in each direction, and next to it one tile moved by
+                                 half its size, so that its edges meet in the middle.
+            --beside "<a> <b>"   Repeatable. The right edge of <a> with the left edge of <b>.
+            --above "<a> <b>"    Repeatable. The bottom edge of <a> with the top edge of <b>.
+            --empty <colors>     Treat these colors as transparent, such as 008000,FF00FF.
+            """,
+            """
+            pngcli tiles Tiles.png --grid 16,16
+              pngcli tiles Tiles.png --grid 16,16 --field 3,0 --out field.png
+              pngcli tiles Tiles.png --grid 16,16 --beside "3,0 4,0" --above "3,0 3,1"
             """),
         new("preview",
             "Enlarge images in one titled picture to look at, side by side or on top of each other",
@@ -697,6 +737,7 @@ static class Help
             Another hero from an animation, with other colors: "recolor hero.achx --out hero2.png".
             A new sprite for existing art: "measure" it --against that art, then look at both in a "lineup".
             A walk or other motion: "animate" it with --solid for each part that has to stay the same, and look at the still.
+            A tile set: "tiles" lists its different tiles, and compares the edges of two of them.
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");
