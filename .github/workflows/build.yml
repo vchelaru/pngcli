@@ -65,6 +65,10 @@ jobs:
           '<AnimationChainArraySave><CoordinateType>Pixel</CoordinateType><AnimationChain><Name>Walk</Name><Frame><TextureName>drawn.png</TextureName><RightCoordinate>2</RightCoordinate><BottomCoordinate>2</BottomCoordinate></Frame></AnimationChain></AnimationChainArraySave>' | Set-Content check/walk.achx
           check/pngcli.exe follow check/hat.frames check/drawn.png:1,1,1,1 check/walk.achj check/walk.achx --at 0,1
           check/pngcli.exe draw check/hat.frames check/hats.png --cells
+          check/pngcli.exe shape check/art.sprite base dome --outline 27212A --fill FF0000 --round 60 --symmetrical left-right --grow 0
+          check/pngcli.exe follow check/one.frames check/drawn.png:1,1,1,1 check/walk.achj --at 0,-1
+          check/pngcli.exe draw check/one.frames check/bigger.png --ops check/ops.json
+          if ((Get-Content check/ops.json -Raw | ConvertFrom-Json).ops.Count -ne 2) { throw 'expected a texture and a region' }
           check/pngcli.exe preview check/frames.png --frames check/hat.frames
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"
 

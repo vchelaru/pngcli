@@ -12,6 +12,15 @@ class FrameList
         /// <summary>The visible part of the drawing, in the frame.</summary>
         public Box Visible { get; } = Drawing.Image.Visible(Drawing.Box) is { } box
             ? box with { Left = box.Left - Drawing.Box.Left + X, Top = box.Top - Drawing.Box.Top + Y } : throw new CliError($"nothing is visible in {DrawingText}");
+
+        /// <summary>Draws the drawing over the frame.</summary>
+        /// <param name="left">Where the frame's left edge is in the target.</param>
+        public void Paint(Image target, int left, int top)
+        {
+            for (var y = Visible.Top; y < Visible.Bottom; y++)
+                for (var x = Visible.Left; x < Visible.Right; x++)
+                    if (Drawing.Image.At(Drawing.Box.Left + x - X, Drawing.Box.Top + y - Y) is var pixel && pixel[3] != 0) Sprite.Blend(target.At(left + x, top + y), pixel);
+        }
     }
 
     public List<Entry> Entries { get; } = [];

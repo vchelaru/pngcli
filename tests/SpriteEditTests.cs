@@ -30,6 +30,59 @@ public class ShapeTests
     [Fact]
     public void WithoutGrowingItIsTheSameShape() => Assert.EndsWith("\nlayer ring at 2,2\n.K.\nKKK\n", Add(Before, "--outline", "K", "--fill", "B", "--grow", "0"));
 
+    /// <summary>The rows of a new layer around these.</summary>
+    static string Around(string rows, params string[] options)
+    {
+        var text = Add($"size 20,20\ncolors:\nK 000000\nlayer dot at 4,4\n{rows}\n", ["--outline", "K", "--fill", "K", "--grow", "0", .. options]);
+        return text[text.IndexOf("layer ring", StringComparison.Ordinal)..].TrimEnd();
+    }
+
+    [Fact]
+    public void SymmetricalAddsWhatOnlyOneSideHas()
+    {
+        // The axis is where the most pixels already match, so a tuft on one side doesn't move it.
+        const string tuft = "KK.......\n.KKKKK...\nKKKKKKK..\nKKKKKKK..\nKKKKKKKKK";
+        Assert.Equal("layer ring at 2,4\n..KK...KK..\n...KKKKK...\n..KKKKKKK..\n..KKKKKKK..\nKKKKKKKKKKK", Around(tuft, "--symmetrical", "left-right"));
+        Assert.Equal("layer ring at 4,4\nKKK\nK..\nKKK", Around("KKK\nK..\nKK.", "--symmetrical", "top-bottom"));
+        // An even width has its axis between two pixels.
+        Assert.Equal("layer ring at 4,4\nK..K\nKKKK", Around("K...\nKKKK", "--symmetrical", "left-right"));
+    }
+
+    [Fact]
+    public void RoundGoesFromStraightLinesToACircle()
+    {
+        const string cross = "....K....\n.........\n.........\n.........\nK.......K\n.........\n.........\n.........\n....K....";
+        Assert.Equal("layer ring at 4,4\n....K....\n...KKK...\n..KKKKK..\n.KKKKKKK.\nKKKKKKKKK\n.KKKKKKK.\n..KKKKK..\n...KKK...\n....K....", Around(cross, "--round", "1"));
+        Assert.Equal("layer ring at 4,4\n...KKK...\n.KKKKKKK.\n.KKKKKKK.\nKKKKKKKKK\nKKKKKKKKK\nKKKKKKKKK\n.KKKKKKK.\n.KKKKKKK.\n...KKK...", Around(cross, "--round", "100"));
+    }
+
+    [Fact]
+    public void RoundCoversTheLayerAndLeavesNoBumps()
+    {
+        var random = new Random(1);
+        for (var i = 0; i < 40; i++)
+        {
+            var rows = Enumerable.Range(0, 9).Select(_ => string.Concat(Enumerable.Range(0, 11).Select(_ => random.Next(3) == 0 ? 'K' : '.'))).Append("KKKKKKKKKKK").Prepend("KKKKKKKKKKK").ToArray();
+            var lines = Around(string.Join('\n', rows), "--round", $"{1 + random.Next(100)}").Split('\n');
+            var at = lines[0].Split(' ')[^1].Split(',').Select(int.Parse).ToArray();
+            for (var y = 0; y < rows.Length; y++)
+                for (var x = 0; x < 11; x++)
+                    if (rows[y][x] == 'K') Assert.Equal('K', lines[1 + y + 4 - at[1]][x + 4 - at[0]]);
+            Assert.All(lines[1..], row => Assert.DoesNotContain('.', row.Trim('.')));
+        }
+    }
+
+    [Fact]
+    public void WhatIsOutsideTheBoxDoesNotChangeARoundShape() =>
+        Assert.Equal("layer ring at 5,4\n.K.\nKKK", Around("..K.....\n.KKK....\nKKKKKKKK\nKKKKKKKK", "--round", "100", "--box", "0,0,20,6"));
+
+    [Theory]
+    [InlineData("--round must be a whole number from 1 to 100: 0", "--round", "0")]
+    [InlineData("--symmetrical must be left-right or top-bottom, the sides to make alike: left", "--symmetrical", "left")]
+    [InlineData("no part of layer \"dot\" is in box 0,0,7,1", "--round", "50", "--box", "0,0,7,1")]
+    public void RoundRefusals(string message, params string[] options) =>
+        Refusal.Contains(message, ["shape", WriteText(Before, ".sprite"), "dot", "ring", "--outline", "K", "--fill", "B", .. options]);
+
     [Fact]
     public void ABoxCutsItAndTheOutlineFollowsTheCut() =>
         Assert.EndsWith("\nlayer ring at 1,1\n..K..\n.KBK.\nKKKKK\n", Add(Before, "--outline", "K", "--fill", "B", "--box", "0,0,7,4"));

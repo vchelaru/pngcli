@@ -328,6 +328,162 @@ public class FrameTests
     [Fact]
     public void CellsIsOnlyForFrames() => Refusal.Contains("--cells is for a .frames file", "draw", In(Folder(), "head.sprite"), NewPath(), "--cells");
 
+    // Into the sheet, with operations for the animation file
+
+    const string OnHero = "drawing head.sprite#hat on anim/hero.achj\n";
+
+    /// <summary>Draws hat.frames with --ops.</summary>
+    static (string Report, string[] Ops, string Sheet) IntoSheet(string folder, string text, params string[] options)
+    {
+        var (sheet, ops) = (In(folder, "new.png"), In(folder, "ops.json"));
+        var report = Cli.Run(["draw", Frames(folder, text), sheet, "--ops", ops, .. options]);
+        var written = File.ReadAllText(ops);
+        using var json = System.Text.Json.JsonDocument.Parse(written);
+        Assert.Equal(written.Count(c => c == '\n') - 2, Math.Max(1, json.RootElement.GetProperty("ops").GetArrayLength()));
+        return (report, [.. written.Split('\n')[1..^2].Select(l => l.TrimEnd(','))], sheet);
+    }
+
+    [Fact]
+    public void AChainThatNeedsRoomMovesAndKeepsItsPlace()
+    {
+        var folder = Folder();
+        var before = File.ReadAllText(In(folder, "anim/hero.achj"));
+        // Rows 2 and 3 of the hat's canvas are the hat, so it is one row above Walk/0, and at the top of Walk/1.
+        var (report, ops, sheet) = IntoSheet(folder, OnHero + "Walk/0 at 0,-3\nWalk/1 at 0,-2\n");
+        // One row more is an odd number, so the box gets two. The sheet is full, so it gets rows, from a multiple of 16.
+        Assert.Equal([
+            """{"op":"set-frame-texture","frame":"Walk/0","texture":"../new.png"}""",
+            """{"op":"set-frame-region","frame":"Walk/0","region":"0,16,8,10"}""",
+            """{"op":"set-frame-texture","frame":"Walk/1","texture":"../new.png"}""",
+            """{"op":"set-frame-region","frame":"Walk/1","region":"16,16,8,10"}"""], ops);
+        Assert.StartsWith("Walk/0 0,0,8,8 -> 0,16,8,10, offset 0,0\nWalk/1 8,0,8,8 -> 16,16,8,10, offset 0,0\nNext: aecli edit ", report);
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "sheet.png"), sheet + ":0,0,32,8"));
+        Assert.Equal(before, File.ReadAllText(In(folder, "anim/hero.achj")));
+    }
+
+    /// <summary>A sheet with one 4x4 frame at 0,0 and free space, and an animation of it. Its hat is 2x3.</summary>
+    static string Roomy(string frames, int width = 64, int height = 32)
+    {
+        var folder = Directory.CreateDirectory(NewPath("")).FullName;
+        var pixels = new uint[width * height];
+        for (var i = 0; i < 16; i++) pixels[i / 4 * width + i % 4] = i % 3 == 0 ? K : R;
+        File.Copy(WritePng(width, pixels), In(folder, "sheet.png"));
+        File.WriteAllText(In(folder, "a.achj"), $$"""{ "coordinateType": "Pixel", "animationChains": [{{frames}}] }""");
+        File.WriteAllText(In(folder, "hat.sprite"), "size 2,3\ncolors:\nH 00FF00\nI 0000FF\nlayer hat at 0,0\nHH\nHI\nHI\nlayer other at 0,0 hidden\nII\nII\nII\n");
+        return folder;
+    }
+
+    static string Chain(string name, string box = "0,0,4,4", string more = "")
+    {
+        var b = box.Split(',').Select(int.Parse).ToArray();
+        return $$"""{ "name": "{{name}}", "frames": [{ "textureName": "sheet.png", "leftCoordinate": {{b[0]}}, "topCoordinate": {{b[1]}}, "rightCoordinate": {{b[0] + b[2]}}, "bottomCoordinate": {{b[1] + b[3]}}{{more}} }] }""";
+    }
+
+    // The hat reaches from 3,-2 to 5,1, so the box gets 2 more on the right and 2 more at the top: its middle moves by 1,-1.
+    [Theory]
+    [InlineData("", "\"x\":1,\"y\":1")]
+    [InlineData(", \"relativeX\": 3.5, \"relativeY\": -2", "\"x\":4.5,\"y\":-1")]
+    [InlineData(", \"flipHorizontal\": true", "\"x\":-1,\"y\":1")]
+    [InlineData(", \"flipVertical\": true", "\"x\":1,\"y\":-1")]
+    public void TheOffsetKeepsTheArtInPlace(string more, string offset)
+    {
+        var folder = Roomy(Chain("A", more: more));
+        var (_, ops, sheet) = IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 3,-2\n");
+        Assert.Equal("""{"op":"set-frame-region","frame":"A/0","region":"16,0,6,6"}""", ops[1]);
+        Assert.Equal($$"""{"op":"set-frame-offset","frame":"A/0",{{offset}}}""", ops[2]);
+        // The art is 0,2 in the new box, and the hat over it at 3,0.
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "sheet.png:0,0,3,4"), sheet + ":16,2,3,4"));
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "hat.sprite"), sheet + ":19,0,2,3"));
+    }
+
+    [Fact]
+    public void ADiagonalFlipSwapsTheOffset()
+    {
+        var (_, ops, _) = IntoSheet(Roomy(Chain("A", more: ", \"flipDiagonal\": true")), "drawing hat.sprite on a.achj\nA/0 at 1,-2\n");
+        Assert.Contains("\"x\":-1,\"y\":0", ops[2]);
+    }
+
+    [Fact]
+    public void FreeSpotsAreNotInFramesThatAreBlank()
+    {
+        var folder = Roomy($"{Chain("A")}, {Chain("Blank", "16,0,32,8")}");
+        Assert.Contains("\"region\":\"48,0,4,6\"", IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,-2\n").Ops[1]);
+    }
+
+    [Fact]
+    public void ChainsThatShowTheSameBoxAreNamedUntilTheyAreAdded()
+    {
+        var folder = Roomy($"{Chain("A")}, {Chain("Mirrored", more: ", \"flipHorizontal\": true")}, {Chain("Else", "32,16,4,4")}");
+        const string text = "drawing hat.sprite on a.achj\nA/0 at 3,-2\n";
+        var (report, _, _) = IntoSheet(folder, text);
+        var lines = report.Split('\n');
+        Assert.Equal("WITHOUT THE DRAWING: Mirrored (frames 0) shows the same boxes as A did and stays as it was. To add it, run this, then draw again:", lines[1]);
+        Assert.DoesNotContain("Else", report);
+        Cli.Run([.. System.Text.RegularExpressions.Regex.Matches(lines[2], "\"[^\"]*\"|[^ ]+").Skip(1).Select(a => a.Value.Trim('"'))]);
+        Assert.Equal(text + "Mirrored/0 at 3,-2\n", File.ReadAllText(In(folder, "hat.frames")));
+
+        // Both show one new box.
+        var (again, ops, _) = IntoSheet(folder, File.ReadAllText(In(folder, "hat.frames")));
+        Assert.DoesNotContain("WITHOUT", again);
+        Assert.Equal(["\"16,0,6,6\"}", "\"16,0,6,6\"}"], ops.Where(o => o.Contains("region")).Select(o => o[(o.LastIndexOf(':') + 1)..]));
+        Assert.Contains("\"frame\":\"Mirrored/0\",\"x\":-1,\"y\":1", ops[5]);
+    }
+
+    [Fact]
+    public void FramesWithRoomStayInTheirBox()
+    {
+        var folder = Roomy($"{Chain("A")}, {Chain("B")}");
+        const string text = "drawing hat.sprite on a.achj\nA/0 at 1,0\n";
+        var (report, ops, sheet) = IntoSheet(folder, text);
+        Assert.Equal(["""{"op":"set-frame-texture","frame":"A/0","texture":"new.png"}"""], ops);
+        Assert.StartsWith("A/0 0,0,4,4 -> in the same box\nALSO CHANGED: B (frames 0) shows boxes of A on the sheet, so it gets the drawing too\n", report);
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "hat.sprite"), sheet + ":1,0,2,3"));
+        // The animation keeps its texture when the PNG goes over the old one.
+        Assert.Equal([""], IntoSheet(folder, text, "--texture", In(folder, "sheet.png")).Ops);
+    }
+
+    [Fact]
+    public void TwoDrawingsOnOneBoxGetABoxEach()
+    {
+        var folder = Roomy($"{Chain("A")}, {Chain("B")}");
+        var (_, ops, _) = IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,0\n\ndrawing hat.sprite#other on a.achj\nB/0 at 1,0\n");
+        Assert.Contains("\"region\":\"16,0,4,4\"", ops[1]);
+        Assert.Contains("\"region\":\"32,0,4,4\"", ops[3]);
+    }
+
+    [Fact]
+    public void ABoxThatTwoChainsShowIsPaintedOnce()
+    {
+        var folder = Roomy($"{Chain("A")}, {Chain("B")}");
+        File.WriteAllText(In(folder, "hat.sprite"), "size 2,3\ncolors:\nH 00FF0080\nlayer hat at 0,0\nHH\nHH\nHH\n");
+        var once = PixelsOf(IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,0\n").Sheet);
+        Assert.Equal(once, PixelsOf(IntoSheet(folder, "drawing hat.sprite on a.achj\nA/0 at 1,0\nB/0 at 1,0\n").Sheet));
+    }
+
+    [Theory]
+    [InlineData("drawing hat.sprite on a.achj\nA/0 at 0,0\n\ndrawing hat.sprite on b.achj\nA/0 at 0,0", "ops.json", "use a .frames file for each animation")]
+    [InlineData("drawing hat.sprite on a.achj\nA/0 at 0,0\nB/0 at 0,0", "ops.json", "use a .frames file for the frames of each sheet")]
+    [InlineData("drawing hat.sprite on sheet.png\n0,0,4,4 at 0,0", "ops.json", "is a box of a picture; leave out --ops")]
+    [InlineData("drawing hat.sprite on a.achj\nA/0 at 0,0", "ops.txt", "--ops must be a .json file")]
+    [InlineData("drawing hat.sprite on a.achj\nA/0 at 0,0", "no/ops.json", "folder not found")]
+    public void OpsRefusals(string text, string ops, string message)
+    {
+        var folder = Roomy($"{Chain("A")}, {Chain("B").Replace("sheet.png", "other.png")}");
+        File.Copy(In(folder, "sheet.png"), In(folder, "other.png"));
+        File.Copy(In(folder, "a.achj"), In(folder, "b.achj"));
+        Refusal.Contains(message, "draw", Frames(folder, text), In(folder, "new.png"), "--ops", In(folder, ops));
+        Assert.False(File.Exists(In(folder, "new.png")));
+    }
+
+    [Fact]
+    public void OpsOptionsThatDoNotFitAreRefused()
+    {
+        var folder = Roomy(Chain("A"));
+        Refusal.Contains("--ops is for a .frames file", "draw", In(folder, "hat.sprite"), NewPath(), "--ops", NewPath(".json"));
+        Refusal.Contains("not both", "draw", In(folder, "hat.frames"), NewPath(), "--cells", "--ops", NewPath(".json"));
+        Refusal.Contains("--texture is only for --ops", "draw", In(folder, "hat.sprite"), NewPath(), "--texture", "a.png");
+    }
+
     // Contact sheet
 
     [Fact]

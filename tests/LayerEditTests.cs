@@ -287,7 +287,7 @@ public class GrowTests
     public void ThickerKeepsTheOutlineAndShading()
     {
         var path = Edited.Sprite(Strap);
-        Assert.EndsWith(",\"unsure\":null}", Cli.Run("grow", path + "#part", "--bottom", "1"));
+        Assert.EndsWith(",\"unsure\":[]}", Cli.Run("grow", path + "#part", "--bottom", "1"));
         Assert.Equal("layer part at 2,2\n..KKKKK..\nKKSSSSSKK\nKSSSSSSSK\nKSSSSSSSK\nKSTTTTTSK\nKKKKKKKKK", Edited.Layer(path));
         Cli.Run("grow", path + "#part", "--bottom", "-1");
         Assert.Equal("layer part at 2,2\n" + Strap + "\n.........", Edited.Layer(path));
@@ -310,8 +310,17 @@ public class GrowTests
     {
         // The second column has no main color; the longest other one is stretched.
         var path = Edited.Sprite("KKKKK\nKTSSK\nKTSSK\nKQSSK\nKKKKK");
-        Assert.EndsWith(",\"unsure\":\"3,2,1,6\"}", Cli.Run("grow", path + "#part", "--bottom", "1"));
+        Assert.EndsWith(",\"unsure\":[\"3,2,1,6\"]}", Cli.Run("grow", path + "#part", "--bottom", "1"));
         Assert.Equal("layer part at 2,2\nKKKKK\nKTSSK\nKTSSK\nKTSSK\nKQSSK\nKKKKK", Edited.Layer(path));
+    }
+
+    [Fact]
+    public void AColorThatMostOfAColumnHasIsSureAndTheOthersAreListedApart()
+    {
+        // The first and last column are nearly all outline. The second and the fifth have no main color, and are not next to each other.
+        var path = Edited.Sprite("TKKKKKT\nKTSSTSK\nKTSSTSK\nKQSSQSK\nKKKKKKK");
+        Assert.EndsWith(",\"unsure\":[\"3,2,1,6\",\"6,2,1,6\"]}", Cli.Run("grow", path + "#part", "--bottom", "1"));
+        Assert.Equal("layer part at 2,2\nTKKKKKT\nKTSSTSK\nKTSSTSK\nKTSSTSK\nKQSSQSK\nKKKKKKK", Edited.Layer(path));
     }
 
     [Fact]

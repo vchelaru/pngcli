@@ -171,7 +171,9 @@ partial class Sprite
     /// <summary>This sprite's text with a new layer in front: the visible part of another layer, grown on all sides, as an outline with a fill.</summary>
     /// <param name="limit">The part of the sprite to stay in. A side of it at the sprite's edge is no limit, so that a shape too big for the sprite is refused.</param>
     /// <param name="outline">A character of the sprite, or a color.</param>
-    public string WithShape(string name, string from, int grow, Box? limit, string outline, string fill)
+    /// <param name="round">How round to make it, in percent, before it grows.</param>
+    /// <param name="symmetrical">The sides to make alike before that, as Outline names them.</param>
+    public string WithShape(string name, string from, int grow, Box? limit, string outline, string fill, int? round = null, string? symmetrical = null)
     {
         CheckNewName(name);
         var layer = Layer(from);
@@ -181,18 +183,27 @@ partial class Sprite
         var (outlineCharacter, fillCharacter) = (CharacterOf(outline), CharacterOf(fill));
         if (outlineCharacter == Grid.Transparent) throw new CliError("the outline can't be transparent; only the fill can");
 
+        var pixels = new HashSet<(int X, int Y)>();
+        for (var y = visible.Top; y < visible.Bottom; y++)
+            for (var x = visible.Left; x < visible.Right; x++)
+                if (layer.Image.At(x, y)[3] != 0) pixels.Add((layer.X + x, layer.Y + y));
+        if (round != null || symmetrical != null)
+        {
+            // What is outside the box, such as the face below a helmet, has no say in the shape.
+            pixels.RemoveWhere(p => IsCut(p.X, p.Y));
+            if (pixels.Count == 0) throw new CliError($"no part of layer \"{from}\" is in box {limit}");
+            if (symmetrical != null) pixels = Outline.Symmetrical(pixels, symmetrical);
+            if (round is { } percent) pixels = Outline.Round(pixels, percent);
+        }
+
         // One pixel of margin on each side, so that every pixel of the shape has neighbors.
-        var (left, top) = (layer.X + visible.Left - grow - 1, layer.Y + visible.Top - grow - 1);
-        var shape = new bool[visible.Height + 2 * grow + 2, visible.Width + 2 * grow + 2];
+        var (left, top) = (pixels.Min(p => p.X) - grow - 1, pixels.Min(p => p.Y) - grow - 1);
+        var shape = new bool[pixels.Max(p => p.Y) - top + grow + 2, pixels.Max(p => p.X) - left + grow + 2];
         var (rows, columns) = (shape.GetLength(0), shape.GetLength(1));
-        for (var y = 0; y < visible.Height; y++)
-            for (var x = 0; x < visible.Width; x++)
-            {
-                if (layer.Image.At(visible.Left + x, visible.Top + y)[3] == 0) continue;
-                for (var dy = -grow; dy <= grow; dy++)
-                    for (var dx = -grow; dx <= grow; dx++)
-                        if (dx * dx + dy * dy <= grow * grow) shape[y + dy + grow + 1, x + dx + grow + 1] = true;
-            }
+        foreach (var (x, y) in pixels)
+            for (var dy = -grow; dy <= grow; dy++)
+                for (var dx = -grow; dx <= grow; dx++)
+                    if (dx * dx + dy * dy <= grow * grow) shape[y - top + dy, x - left + dx] = true;
 
         var (minX, minY, maxX, maxY) = (int.MaxValue, int.MaxValue, int.MinValue, int.MinValue);
         for (var row = 0; row < rows; row++)
@@ -200,7 +211,7 @@ partial class Sprite
             {
                 if (!shape[row, column]) continue;
                 var (x, y) = (left + column, top + row);
-                if (limit is { } box && ((x < box.Left && box.Left > 0) || (y < box.Top && box.Top > 0) || (x >= box.Right && box.Right < Width) || (y >= box.Bottom && box.Bottom < Height)))
+                if (IsCut(x, y))
                     shape[row, column] = false;
                 else (minX, minY, maxX, maxY) = (Math.Min(minX, x), Math.Min(minY, y), Math.Max(maxX, x), Math.Max(maxY, y));
             }
@@ -213,6 +224,7 @@ partial class Sprite
                 : shape[row - 1, column] && shape[row + 1, column] && shape[row, column - 1] && shape[row, column + 1] ? fillCharacter : outlineCharacter)))
             .Prepend($"layer {name} at {minX},{minY}"));
 
+        bool IsCut(int x, int y) => limit is { } box && ((x < box.Left && box.Left > 0) || (y < box.Top && box.Top > 0) || (x >= box.Right && box.Right < Width) || (y >= box.Bottom && box.Bottom < Height));
         char CharacterOf(string text) => text.Length != 1 ? characters[VisibleColor(text)] : GivenCharacter(text);
     }
 

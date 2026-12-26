@@ -34,13 +34,19 @@ static class Help
             """),
         new("draw",
             "Turn a sprite, a sheet, a .frames file or a character grid into a PNG",
-            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--cells]",
+            "pngcli draw <art.sprite | art.sheet | hat.frames | grid.txt> <out.png> [--ops <ops.json> [--texture <file.png>] | --cells]",
             """
             A .sprite file is drawn with the layers that aren't hidden; "pngcli sprite --help" describes it.
             A .sheet file is drawn with every sprite in it; "pngcli cut --help" describes it.
             A .frames file is drawn as the image its frames are on, with the drawing added to each; "pngcli follow --help" describes it.
-            A drawing that sticks out of its frame is refused, because it would land on other art. With --cells, the frames go side by
-            side on a new PNG instead, in equal boxes with room for the drawing, and the new boxes are printed.
+            A drawing that sticks out of its frame is refused, because it would land on other art. These two make room for it:
+            --ops <ops.json>       For the frames of one animation file. Chains with a drawing that sticks out move to free spots on the
+                                   sheet, or to new rows at its bottom, in bigger boxes. Writes the new boxes, and the offsets that
+                                   keep the art where it was, to a file for "aecli edit hero.achj --ops ops.json", which changes the
+                                   animation. Also names the chains that show the same boxes and don't get the drawing.
+            --texture <file.png>   The PNG that the animation will use, if <out.png> gets copied there before running aecli. Default: <out.png>.
+            --cells                Puts only these frames side by side on a new PNG, in equal boxes with room for the drawing, and
+                                   prints the boxes. For a look, or for art that no animation file uses; for one that does, use --ops.
             Any other file is a grid. It reads what "pngcli pixels" prints, or a grid written by hand:
 
               .AA.
@@ -58,6 +64,7 @@ static class Help
             """,
             """
             pngcli draw head.txt head.png
+              pngcli draw hat.frames HeroHat.png --ops hat.json
               pngcli draw hat.frames hats.png --cells
             """),
         new("sprite",
@@ -121,7 +128,7 @@ static class Help
             "pngcli layer head.sprite hat.png hat --at 4,0"),
         new("shape",
             "Add a layer to a .sprite that fits around another layer, such as a helmet around a head",
-            "pngcli shape <file.sprite> <layer> <new-layer> --outline <color> --fill <color> [--grow <n>] [--box x,y,w,h]",
+            "pngcli shape <file.sprite> <layer> <new-layer> --outline <color> --fill <color> [--grow <n>] [--box x,y,w,h] [--round <n>] [--symmetrical <sides>]",
             """
             Takes everything visible in <layer>, grows it, and adds it in front as a one pixel wide outline with a fill, to draw the
             details into. Like "layer", it only adds lines to the file.
@@ -130,10 +137,17 @@ static class Help
             --grow <n>      Pixels to grow on every side, from 0 to 64. The outline is the outer one of them. Default: 1.
             --box x,y,w,h   The part of the sprite to stay in, such as the top half of the head. The outline follows its sides.
                             A side at the edge of the sprite is no limit.
+            --round <n>     Smooth the outline, so that hair or ears leave no bumps in a helmet: from 1, nearly straight lines around
+                            the layer, to 100, a circle. 60 makes a dome. All of the layer in the box stays covered.
+            --symmetrical <left-right | top-bottom>   Make these two sides alike, by adding what only one of them has.
+            With these two, only what is in the box counts, so a face below the helmet does not change its shape.
             A shape that sticks out of the sprite is refused with the "resize" that makes room.
             Prints one line of JSON: layer (the x,y,w,h it takes up) and line (its first line in the file).
             """,
-            "pngcli shape head.sprite head helmet --grow 2 --outline K --fill 8E9CAE --box 0,0,36,24"),
+            """
+            pngcli shape head.sprite head helmet --outline K --fill 8E9CAE --box 0,0,36,24 --round 60 --symmetrical left-right
+              pngcli shape head.sprite head hood --grow 2 --outline K --fill 8E9CAE
+            """),
         new("band",
             "Draw a line or a band that can slope or curve, such as a strap, on a layer of a .sprite",
             "pngcli band <file.sprite>#<layer>[:x,y,w,h] --through \"x,y x,y ...\" [--thickness <n>] [--outline <color>] [--fill <color>] [--inside <layer>]",
@@ -208,12 +222,13 @@ static class Help
             is stretched by itself, and for --left and --right each row, from that side up to the first transparent pixel. The main
             color, which most pixels inside the outline have, is repeated or removed where it is nearest to the side. So the outline
             and shading beyond it move along and keep their thickness.
-            Prints one line of JSON with an extra field: unsure, the x,y,w,h around the columns or rows where the main color could not
-            decide, or null. They had none of it, only single pixels of it between other colors, or lost the last of it. The longest
-            piece of another color was stretched there instead, or the detail was kept: look at that box and correct it.
-            It knows nothing of what is drawn: a pattern, or a detail such as a buckle, can end up uneven without being in that box.
+            It knows nothing of what is drawn: a pattern, or a detail such as a buckle, can end up uneven without being unsure.
             A layer that would stick out of the sprite is refused with the "resize" that makes room.
-            """ + "\n" + EditOutput,
+            """ + "\n" + EditOutput + "\n" + """
+            unsure is a list of the x,y,w,h around columns or rows where the main color could not decide. They had none of it, only
+            single pixels of it between other colors, or lost the last of it. The longest piece of another color was stretched there
+            instead, or the detail was kept: look at each box and correct it.
+            """,
             "pngcli grow head.sprite#strap --bottom 1"),
         new("resize",
             "Add or take away space on any side of a .sprite, with every layer staying where it is in the picture",
@@ -321,7 +336,9 @@ static class Help
 
               pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
 
-            <drawing> is an image, layer or box of one. <frames> are as in "boxes", or a box of a picture such as Sheet.png:0,0,32,48.
+            <drawing> is an image, layer or box of one. For a drawing of several layers, such as a hat and its feather, write " hidden"
+            behind the line of the layer that is the head and give head.sprite, which then is all the others.
+            <frames> are as in "boxes", or a box of a picture such as Sheet.png:0,0,32,48.
             --on <frame>    The frame the drawing was made for; it is listed too. Default: the first of <frames>.
             --at x,y        Where the drawing's top-left corner goes in that frame; a layer is as big as its sprite. Left out, it is
                             found from the sprite's layer that is that frame, or 0,0 when both have the same size.
@@ -339,7 +356,8 @@ static class Help
               WalkLeft/0 at 16,-6
 
             Change the numbers of a line to move the drawing in that frame, or delete the line. On a picture, a line starts with a box.
-            "pngcli preview look.png --frames hat.frames" shows every frame before and after, and "pngcli draw" makes the PNG.
+            "pngcli preview look.png --frames hat.frames" shows every frame before and after, and "pngcli draw" makes the PNG;
+            its --ops also writes the change to the animation, for "aecli edit".
             """,
             """
             pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown --on hero.achj#IdleDown/0
@@ -422,7 +440,8 @@ static class Help
             Art to keep working on: make a .sprite with "sprite", add parts with "layer", "shape" or "band", change them with
             "fill", "recolor", "flip", "mirror" and "grow" or edit its text, "preview" it and look, then "draw" the PNG.
             A whole sprite sheet: "boxes" finds its sprites, "cut" makes them once, edit those, and "draw" the .sheet.
-            A part on a whole animation: draw it on one frame, "follow" puts it on the others, "preview --frames" shows them all.
+            A part on a whole animation: draw it on one frame, "follow" puts it on the others, "preview --frames" shows them all,
+              and "draw --ops" puts them into the sheet and writes the change to the animation for "aecli edit".
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");

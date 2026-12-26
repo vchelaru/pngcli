@@ -93,6 +93,29 @@ class Image(int width, int height, byte[] pixels)
         return true;
     }
 
+    /// <summary>Free spots are looked for at multiples of this many pixels.</summary>
+    public const int Step = 16;
+
+    /// <summary>The first spot, rows top to bottom and then left to right, where every pixel is transparent, or null.</summary>
+    /// <param name="taken">Boxes that are in use even where they are transparent.</param>
+    public (int X, int Y)? FindFree(int width, int height, List<Box> taken)
+    {
+        // The number of visible pixels above and to the left of each corner.
+        var stride = Width + 1;
+        var sums = new int[stride * (Height + 1)];
+        for (var y = 0; y < Height; y++)
+            for (var (x, row) = (0, 0); x < Width; x++)
+            {
+                if (At(x, y)[3] != 0) row++;
+                sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1] + row;
+            }
+        for (var y = 0; y + height <= Height; y += Step)
+            for (var x = 0; x + width <= Width; x += Step)
+                if (sums[(y + height) * stride + x + width] - sums[y * stride + x + width] - sums[(y + height) * stride + x] + sums[y * stride + x] == 0
+                    && !taken.Exists(new Box(x, y, width, height).Overlaps)) return (x, y);
+        return null;
+    }
+
     public void Write(string path)
     {
         using var file = File.Create(path);

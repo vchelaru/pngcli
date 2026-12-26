@@ -27,7 +27,7 @@ The text is the source and the PNG is made from it. Recoloring or moving the hat
 pngcli sprite Sheet.png head.sprite --box 0,0,32,48
 pngcli resize head.sprite --left 2 --top 12 --right 2
 pngcli layer head.sprite hat.png hat --at 6,0
-pngcli shape head.sprite base helmet --outline 27212A --fill 8E9CAE --box 0,0,36,34
+pngcli shape head.sprite base helmet --outline 27212A --fill 8E9CAE --box 0,0,36,34 --round 60 --symmetrical left-right
 pngcli band head.sprite#strap --through "2,25 18,22 34,25" --thickness 5 --outline 27212A --fill 5B6C8C --inside base
 pngcli grow head.sprite#strap --bottom 1
 pngcli recolor head.sprite#strap --from 27212A --to 4A3226
@@ -60,6 +60,8 @@ A `.frames` file puts a part that was drawn once, such as the hat, on every fram
 ```
 pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
 pngcli preview look.png --frames hat.frames
+pngcli draw hat.frames HeroHat.png --ops hat.json
+aecli edit hero.achj --ops hat.json
 ```
 
 ```
@@ -69,7 +71,7 @@ WalkDown/0 at 0,-6
 WalkDown/1 at 0,-5
 ```
 
-The frames come from an `.achj` or `.achx` animation file, which pngcli only reads.
+The frames come from an `.achj` or `.achx` animation file, which pngcli only reads. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file.
 
 For a quick change to a PNG, `pixels` prints it as one plain grid and `draw` turns the edited grid back.
 

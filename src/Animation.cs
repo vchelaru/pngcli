@@ -8,12 +8,13 @@ using System.Xml.Linq;
 namespace PngCli;
 
 /// <param name="Image">The path of the image it is on.</param>
-record AnimationFrame(string Chain, int Number, string Image, Box Box)
+/// <param name="X">The offset of the frame's middle, with y up.</param>
+record AnimationFrame(string Chain, int Number, string Image, Box Box, decimal X, decimal Y, bool FlipHorizontal, bool FlipVertical, bool FlipDiagonal)
 {
     public string Name => $"{Chain}/{Number}";
 }
 
-/// <summary>The frames of an .achj or .achx animation file, which is only ever read. Flips are ignored, because the image holds the frame unflipped.</summary>
+/// <summary>The frames of an .achj or .achx animation file, which is only ever read. An image of a frame is unflipped, as on its sheet.</summary>
 class Animation
 {
     static readonly string[] Extensions = [".achj", ".achx"];
@@ -64,11 +65,14 @@ class Animation
         AnimationFrame ReadFrame(string chain, int number, Func<string, string?> value)
         {
             var (left, top) = (Edge("Left"), Edge("Top"));
-            return new(chain, number, Shorten(Path.Combine(folder, value("TextureName") ?? "")), new(left, top, Edge("Right") - left, Edge("Bottom") - top));
+            return new(chain, number, Shorten(Path.Combine(folder, value("TextureName") ?? "")), new(left, top, Edge("Right") - left, Edge("Bottom") - top),
+                Number("RelativeX"), Number("RelativeY"), Flag("FlipHorizontal"), Flag("FlipVertical"), Flag("FlipDiagonal"));
 
-            int Edge(string side) => value(side + "Coordinate") is not { } text ? 0
-                : decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var pixels) && Math.Abs(pixels) < int.MaxValue / 2 ? (int)Math.Round(pixels)
-                : throw new CliError($"{path}: {side}Coordinate of frame {chain}/{number} is not a number: {text}");
+            int Edge(string side) => (int)Math.Round(Number(side + "Coordinate"));
+            decimal Number(string name) => value(name) is not { } text ? 0
+                : decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var pixels) && Math.Abs(pixels) < int.MaxValue / 2 ? pixels
+                : throw new CliError($"{path}: {name} of frame {chain}/{number} is not a number: {text}");
+            bool Flag(string name) => bool.TryParse(value(name), out var isSet) && isSet;
         }
     }
 

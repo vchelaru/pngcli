@@ -30,7 +30,23 @@ static class GrowCommand
             };
         }
         if (pixels.Visible(box) is null) throw new CliError("nothing would be left; shrink by less, or delete the layer from the file");
-        return edit.Save($",\"unsure\":{LayerEdit.Json(LayerPixels.Bounds(edit.Sprite.Area, (x, y) => unsure.Contains((x, y))))}");
+        return edit.Save($",\"unsure\":[{string.Join(',', Boxes(unsure).Select(b => LayerEdit.Json(b)))}]");
+    }
+
+    /// <summary>A box around each group of pixels that touch, so that two columns far apart don't seem to include all between them.</summary>
+    static IEnumerable<Box> Boxes(HashSet<(int X, int Y)> pixels)
+    {
+        var left = new HashSet<(int X, int Y)>(pixels);
+        foreach (var first in pixels.OrderBy(p => p.Y).ThenBy(p => p.X))
+        {
+            if (!left.Remove(first)) continue;
+            var (group, open) = (new List<(int X, int Y)> { first }, new Stack<(int X, int Y)>([first]));
+            while (open.TryPop(out var p))
+                foreach (var next in new[] { (p.X - 1, p.Y), (p.X + 1, p.Y), (p.X, p.Y - 1), (p.X, p.Y + 1) })
+                    if (left.Remove(next)) { group.Add(next); open.Push(next); }
+            var (x, y) = (group.Min(p => p.X), group.Min(p => p.Y));
+            yield return new(x, y, group.Max(p => p.X) + 1 - x, group.Max(p => p.Y) + 1 - y);
+        }
     }
 
     /// <summary>The most common characters inside the part and on its edge.</summary>
@@ -109,8 +125,10 @@ static class GrowCommand
             var isLast = isRemoving && mains.Sum(p => p.Length) == 1 && run.Any(c => c != main && c != outline);
             return (piece.Start, !isLast && (piece.Length > 1 || mains.Length == 1));
         }
-        var others = pieces.Where(p => p.Character != outline).ToArray();
+        // One piece that is more than half of the run is the main one there, such as in the side of a rim, which is all outline.
+        var most = pieces.Where(p => 2 * p.Length > run.Count).ToArray();
+        var others = most.Length > 0 ? most : [.. pieces.Where(p => p.Character != outline)];
         // OrderByDescending keeps the order of equals, so the one nearest to the side wins.
-        return ((others.Length > 0 ? others : [.. pieces]).OrderByDescending(p => p.Length).First().Start, pieces.Count == 1);
+        return ((others.Length > 0 ? others : [.. pieces]).OrderByDescending(p => p.Length).First().Start, most.Length > 0);
     }
 }
