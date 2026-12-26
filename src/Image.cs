@@ -19,8 +19,10 @@ class Image(int width, int height, byte[] pixels)
 
     public static bool IsPng(ReadOnlySpan<byte> file) => file.StartsWith(Signature);
 
+    /// <summary>Reads a PNG, or draws a sprite.</summary>
     public static Image Read(string path)
     {
+        if (Sprite.IsSprite(path)) return Sprite.Load(path).Draw();
         if (!File.Exists(path)) throw new CliError($"file not found: {path}");
         var bytes = File.ReadAllBytes(path);
         // The decoder also takes other formats, and cuts 16-bit colors down to 8 without saying so.
@@ -35,6 +37,16 @@ class Image(int width, int height, byte[] pixels)
         catch (Exception e) when (e is not OutOfMemoryException) { throw new CliError($"can't read {path}; the PNG is damaged: {e.Message}"); }
     }
 
+    /// <summary>The longest side a file can ask for.</summary>
+    const int MaxSide = 16384;
+
+    public static (int Width, int Height) ParseSize(string text, string file, int line)
+    {
+        var (width, height) = Box.TryParsePoint(text) ?? (0, 0);
+        return width is > 0 and <= MaxSide && height is > 0 and <= MaxSide ? (width, height)
+            : throw Grid.Error(file, line, $"expected a width and height from 1 to {MaxSide}, such as \"size 32,48\": {text}");
+    }
+
     /// <summary>Refuses an output that would replace an input, or can't be written.</summary>
     public static void CheckOutput(string path, params string[] inputs)
     {
@@ -43,6 +55,16 @@ class Image(int width, int height, byte[] pixels)
             throw new CliError($"{path} is one of the inputs; the output must be a new path, to copy over the original after checking it");
         var folder = Path.GetDirectoryName(Path.GetFullPath(path));
         if (!Directory.Exists(folder)) throw new CliError($"folder not found: {folder}");
+    }
+
+    /// <summary>The smallest box around everything visible in an area, or null when nothing is.</summary>
+    public Box? Visible(Box area)
+    {
+        var (left, top, right, bottom) = (area.Right, area.Bottom, area.Left, area.Top);
+        for (var y = area.Top; y < area.Bottom; y++)
+            for (var x = area.Left; x < area.Right; x++)
+                if (At(x, y)[3] != 0) (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x + 1), y + 1);
+        return left < right ? new(left, top, right - left, bottom - top) : null;
     }
 
     public void Write(string path)

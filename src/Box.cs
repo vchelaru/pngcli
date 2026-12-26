@@ -12,9 +12,9 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
         ? new(x, y, w, h)
         : throw new CliError($"expected x,y,w,h in whole pixels, with w and h above 0: {text}");
 
-    public static (int X, int Y) ParsePoint(string text) => Numbers(text) is [var x, var y]
-        ? (x, y)
-        : throw new CliError($"expected x,y in whole pixels: {text}");
+    public static (int X, int Y) ParsePoint(string text) => TryParsePoint(text) ?? throw new CliError($"expected x,y in whole pixels: {text}");
+
+    public static (int X, int Y)? TryParsePoint(string text) => Numbers(text) is [var x, var y] ? (x, y) : null;
 
     static int[]? Numbers(string text)
     {

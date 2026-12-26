@@ -65,10 +65,8 @@ static class PreviewCommand
     /// <summary>A file, then the box of it to show as ":x,y,w,h" and where it goes as "@x,y", both optional.</summary>
     static Layer ParseLayer(string text)
     {
-        const string extension = ".png";
-        var end = text.LastIndexOf(extension, StringComparison.OrdinalIgnoreCase);
-        if (end < 0) throw new CliError($"expected a .png file: \"{text}\"");
-        end += extension.Length;
+        var end = new[] { ".png", Sprite.Extension }.Max(e => text.LastIndexOf(e, StringComparison.OrdinalIgnoreCase) is >= 0 and var i ? i + e.Length : -1);
+        if (end < 0) throw new CliError($"expected a .png or {Sprite.Extension} file: \"{text}\"");
         var (file, rest) = (text[..end], text[end..]);
 
         var (x, y) = (0, 0);

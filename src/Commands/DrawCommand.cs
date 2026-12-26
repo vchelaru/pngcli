@@ -7,9 +7,9 @@ static class DrawCommand
         var args = new Arguments("draw", argv, 2);
         var (file, output) = (args.Positional[0], args.Positional[1]);
         if (!File.Exists(file)) throw new CliError($"file not found: {file}");
-        if (Image.IsPng(File.ReadAllBytes(file))) throw new CliError($"{file} is a PNG; draw takes a grid, such as the output of \"pngcli pixels\"");
+        if (Image.IsPng(File.ReadAllBytes(file))) throw new CliError($"{file} is a PNG; draw takes a sprite or a grid, such as the output of \"pngcli pixels\"");
         Image.CheckOutput(output);
-        var image = Grid.Parse(File.ReadAllText(file), file);
+        var image = Sprite.IsSprite(file) ? Image.Read(file) : Grid.Parse(File.ReadAllText(file), file);
         image.Write(output);
         return $$"""{"width":{{image.Width}},"height":{{image.Height}}}""";
     }

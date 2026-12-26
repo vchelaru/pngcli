@@ -14,9 +14,9 @@ static class TestFiles
 
     public static string NewPath(string extension = ".png") => Path.Combine(Root, $"{Interlocked.Increment(ref count)}{extension}");
 
-    public static string WriteText(string text)
+    public static string WriteText(string text, string extension = ".txt")
     {
-        var path = NewPath(".txt");
+        var path = NewPath(extension);
         File.WriteAllText(path, text);
         return path;
     }

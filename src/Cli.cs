@@ -8,6 +8,8 @@ static class Cli
     {
         ["pixels"] = PixelsCommand.Run,
         ["draw"] = DrawCommand.Run,
+        ["sprite"] = SpriteCommand.Run,
+        ["layer"] = LayerCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,
         ["preview"] = PreviewCommand.Run,

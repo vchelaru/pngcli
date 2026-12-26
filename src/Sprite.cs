@@ -1,0 +1,166 @@
+using System.Text;
+
+namespace PngCli;
+
+/// <summary>Part of a sprite with its own grid, cropped to what is visible in it.</summary>
+/// <param name="Line">The line of its header in the file.</param>
+record SpriteLayer(string Name, int X, int Y, bool Hidden, Image Image, int Line);
+
+/// <summary>
+/// A picture as text: a size, one list of colors and named layers, the first at the back. People and agents edit the file itself,
+/// so its color characters never change, and nothing that can be counted from the rest is stored in it.
+/// </summary>
+class Sprite
+{
+    public const string Extension = ".sprite";
+    const string HeaderForm = "\"layer <name> at x,y\", with the name in one word and \" hidden\" at the end to leave it out of the picture";
+
+    public int Width { get; private set; }
+    public int Height { get; private set; }
+    public List<SpriteLayer> Layers { get; } = [];
+
+    readonly Dictionary<char, uint> colors = Grid.NewColors();
+    readonly string text;
+    /// <summary>The number of the last line of the color list.</summary>
+    int lastColorLine;
+
+    public static bool IsSprite(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+
+    public static Sprite Load(string path) => File.Exists(path) ? new(File.ReadAllText(path), path) : throw new CliError($"file not found: {path}");
+
+    Sprite(string text, string file)
+    {
+        this.text = text;
+        var pending = new List<(int Line, string Name, int X, int Y, bool Hidden, List<(int Line, string Pixels)> Rows)>();
+        var (inColors, blankLine) = (false, 0);
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = i + 1;
+            var words = Grid.Words(lines[i]);
+            if (words.Length == 0) { if (blankLine == 0) blankLine = line; continue; }
+            var afterBlank = blankLine;
+            blankLine = 0;
+
+            if (Width == 0)
+            {
+                if (words is not ["size", var size]) throw Grid.Error(file, line, "a sprite starts with its size, such as \"size 32,48\"");
+                (Width, Height) = Image.ParseSize(size, file, line);
+            }
+            // A row of pixels can spell anything, so below a layer's rows a section only starts after a blank line.
+            else if (words is [Grid.ColorsLine] && (pending.Count == 0 || afterBlank > 0))
+            {
+                if (lastColorLine > 0) throw Grid.Error(file, line, $"there already is a \"{Grid.ColorsLine}\" list; a sprite has one for all its layers");
+                (inColors, lastColorLine) = (true, line);
+            }
+            else if (words is ["layer", _, ..])
+            {
+                var hidden = words is [.., "hidden"];
+                var (name, x, y) = (hidden ? words[..^1] : words) is [_, var given, "at", var at] && Box.TryParsePoint(at) is var (left, top)
+                    ? (given, left, top)
+                    : throw Grid.Error(file, line, $"expected {HeaderForm}");
+                if (pending.FirstOrDefault(l => l.Name == name) is { Line: > 0 } other) throw Grid.Error(file, line, $"there already is a layer \"{name}\", on line {other.Line}; give this one another name");
+                CheckRows();
+                pending.Add((line, name, x, y, hidden, []));
+                inColors = false;
+            }
+            else if (inColors)
+            {
+                Grid.AddColor(colors, words, file, line);
+                lastColorLine = line;
+            }
+            else if (pending.Count == 0) throw Grid.Error(file, line, $"expected \"{Grid.ColorsLine}\" or {HeaderForm}");
+            else Grid.AddRow(pending[^1].Rows, words, pending[^1].Rows.Count > 0 ? afterBlank : 0, file, line);
+        }
+        if (Width == 0) throw new CliError($"{file} is empty; a sprite starts with its size, such as \"size 32,48\"");
+        if (lastColorLine == 0) throw new CliError($"{file}: no \"{Grid.ColorsLine}\" line; the color of each character goes below it");
+        CheckRows();
+
+        foreach (var (line, name, x, y, hidden, rows) in pending)
+        {
+            var image = Grid.Paint(rows, colors, file);
+            for (var row = 0; row < image.Height; row++)
+                for (var column = 0; column < image.Width; column++)
+                    if (image.At(column, row)[3] != 0 && ((long)x + column is var px && (long)y + row is var py) && (px < 0 || py < 0 || px >= Width || py >= Height))
+                        throw Grid.Error(file, rows[row].Line, $"pixel {column + 1} of the row is at {px},{py}, outside the {Width}x{Height} sprite; move layer \"{name}\" or make the size on the first line bigger");
+            Layers.Add(new(name, x, y, hidden, image, line));
+        }
+
+        void CheckRows()
+        {
+            if (pending.Count > 0 && pending[^1].Rows.Count == 0) throw Grid.Error(file, pending[^1].Line, $"layer \"{pending[^1].Name}\" has no rows of pixels below it");
+        }
+    }
+
+    /// <summary>The layers that aren't hidden, blended back to front.</summary>
+    public Image Draw()
+    {
+        var image = new Image(Width, Height);
+        foreach (var layer in Layers.Where(l => !l.Hidden))
+            for (var y = 0; y < layer.Image.Height; y++)
+                for (var x = 0; x < layer.Image.Width; x++)
+                    // Only transparent pixels can be outside, which the constructor checks.
+                    if (layer.Image.At(x, y) is var pixel && pixel[3] != 0) Blend(image.At(layer.X + x, layer.Y + y), pixel);
+        return image;
+    }
+
+    static void Blend(Span<byte> below, ReadOnlySpan<byte> pixel)
+    {
+        if (pixel[3] == 255 || below[3] == 0) { pixel.CopyTo(below); return; }
+        // Opacities out of 255 * 255.
+        var (over, under) = (pixel[3] * 255, below[3] * (255 - pixel[3]));
+        var total = over + under;
+        for (var c = 0; c < 3; c++) below[c] = (byte)((pixel[c] * over + below[c] * under + total / 2) / total);
+        below[3] = (byte)((total + 127) / 255);
+    }
+
+    /// <summary>A new sprite's text, with a box of an image as its only layer.</summary>
+    public static string Create(Image image, Box box)
+    {
+        var (counts, _) = Grid.Count(image, box);
+        CheckColors(counts.Length, $"{box}");
+        var characters = counts.Select((c, i) => (c.Color, Grid.Characters[i])).ToDictionary();
+        var text = new StringBuilder($"size {box.Width},{box.Height}\n\n{Grid.ColorsLine}\n");
+        foreach (var (color, _) in counts) text.Append(ColorLine(characters[color], color)).Append('\n');
+        // A box with nothing in it is a sprite without layers.
+        if (image.Visible(box) is { } visible)
+            text.Append('\n').AppendJoin('\n', LayerLines("base", image, visible, visible.Left - box.Left, visible.Top - box.Top, characters)).Append('\n');
+        return text.ToString();
+    }
+
+    /// <summary>This sprite's text with a box of an image as a new layer in front. Everything already there stays as it is.</summary>
+    /// <param name="x">Where the box's left edge goes.</param>
+    public string WithLayer(string name, Image image, Box box, int x, int y)
+    {
+        if (Grid.Words(name) is not [var word] || word != name) throw new CliError($"a layer's name is one word, such as left-arm: \"{name}\"");
+        if (Layers.Find(l => l.Name == name) is { } other) throw new CliError($"there already is a layer \"{name}\", on line {other.Line}; use another name, or delete that layer from the file first");
+        if (image.Visible(box) is not { } visible) throw new CliError($"nothing is visible in {box} of the image");
+        var (left, top) = ((long)x + visible.Left - box.Left, (long)y + visible.Top - box.Top);
+        if (left < 0 || top < 0 || left + visible.Width > Width || top + visible.Height > Height)
+            throw new CliError($"the layer's visible pixels would take up {left},{top},{visible.Width},{visible.Height}, outside the {Width}x{Height} sprite; use another --at or make the size on the file's first line bigger");
+
+        var characters = new Dictionary<uint, char>();
+        foreach (var (character, color) in colors) characters.TryAdd(color, character);
+        var added = Grid.Count(image, visible).Colors.Select(c => c.Color).Where(c => !characters.ContainsKey(c)).ToArray();
+        CheckColors(colors.Count - 1 + added.Length, "with this layer the sprite");
+        foreach (var (color, character) in added.Zip(Grid.Characters.Where(c => !colors.ContainsKey(c)))) characters[color] = character;
+
+        var newLine = text.Contains("\r\n") ? "\r\n" : "\n";
+        var lines = text.Split('\n').ToList();
+        var end = lines[lastColorLine - 1].EndsWith('\r') ? "\r" : "";
+        lines.InsertRange(lastColorLine, added.Select(c => ColorLine(characters[c], c) + end));
+        var result = string.Join('\n', lines);
+        if (!result.EndsWith('\n')) result += newLine;
+        return result + newLine + string.Join(newLine, LayerLines(name, image, visible, (int)left, (int)top, characters)) + newLine;
+    }
+
+    static void CheckColors(int count, string what)
+    {
+        if (count > Grid.Characters.Length) throw new CliError($"{what} has {count} colors, and a sprite can hold {Grid.Characters.Length}; keep this art as a PNG");
+    }
+
+    static string ColorLine(char character, uint color) => $"{character} {Grid.Hex(color)}";
+
+    static IEnumerable<string> LayerLines(string name, Image image, Box box, int x, int y, Dictionary<uint, char> characters) =>
+        Enumerable.Range(box.Top, box.Height).Select(row => Grid.Row(image, box, row, characters)).Prepend($"layer {name} at {x},{y}");
+}
