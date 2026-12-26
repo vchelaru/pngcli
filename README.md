@@ -29,7 +29,6 @@ pngcli resize head.sprite --left 2 --top 12 --right 2
 pngcli layer head.sprite hat.png hat --at 6,0
 pngcli shape head.sprite base helmet --outline 27212A --fill 8E9CAE --box 0,0,36,34 --round 60 --symmetrical left-right
 pngcli band head.sprite#strap --through "2,25 18,22 34,25" --thickness 5 --outline 27212A --fill 5B6C8C --inside base
-pngcli grow head.sprite#strap --bottom 1
 pngcli recolor head.sprite#strap --from 27212A --to 4A3226
 pngcli recolor walk0.sprite walk1.sprite --map "B82800=1860B8,F88800=40B8D8"
 pngcli mirror head.sprite#helmet:0,0,18,34 right
@@ -47,30 +46,28 @@ player/head.sprite at 0,0
 player/hat.sprite at 32,0
 ```
 
-`boxes` finds the sprites on a sheet, also on one laid out for people, with a solid background, cells, labels and palettes. Its picture shows what it took for a sprite and what it left out:
+`boxes` lists the groups of touching pixels on a sheet, or its cells with `--grid`, and shows them in a picture. A solid background color is named with `--empty`:
 
 ```
-pngcli boxes Sheet.png --out found.png > boxes.txt
+pngcli boxes Sheet.png --empty 008000 --out found.png > boxes.txt
 pngcli cut Sheet.png boxes.txt art/Sheet.sheet
 pngcli draw art/Sheet.sheet Rebuilt.png
-pngcli diff Sheet.png Rebuilt.png --ignore boxes.txt
+pngcli diff Sheet.png Rebuilt.png --empty 008000
 pngcli recolors art/Sheet.sheet
 pngcli palette new.sprite --only art/hero.sprite
 pngcli measure new.sprite --against art/Sheet.sheet
 pngcli lineup look.png art/hero.sprite new.sprite art/enemy.sprite --zoom 1,6 --numbered
 ```
 
-`animate` makes a GIF from sprites or frames of an animation, and a still picture that marks what changed in each step. It fails when a part named with `--solid` isn't the same in every frame:
+`animate` makes a GIF from sprites or frames of an animation, and a still picture that marks what changed in each step. It fails when a layer named with `--solid` isn't the same in every frame:
 
 ```
 pngcli animate walk.gif walk0.sprite walk1.sprite walk2.sprite --times 0.15,0.1,0.15 --solid beak --solid head
 ```
 
-A `.frames` file puts a part that was drawn once, such as the hat, on every frame of an animation. `follow` writes it, with the place in each frame found from how the art moves, and changing a place is one line:
+A `.frames` file puts a part that was drawn once, such as the hat, on every frame of an animation. It has a line for each frame with the place of the hat in it:
 
 ```
-pngcli follow hat.frames head.sprite#hat hero.achj#WalkDown
-pngcli repaint red.frames idle.sprite hero.achj
 pngcli preview look.png --frames hat.frames
 pngcli draw hat.frames HeroHat.png --ops hat.json
 aecli edit hero.achj --ops hat.json
@@ -95,7 +92,7 @@ drawing shield.sprite in-game on hero.achj
 WalkLeft/* at hand -4,-4
 ```
 
-The frames come from an `.achj` or `.achx` animation file, which pngcli never changes. A frame can have several drawings, such as a cape with a layer for each pose and a clasp in front of it. A drawing can also go behind the character, or partly behind and partly in front, such as a backpack and its strap: keep the character as a layer between the two, and use `follow --around <layer>`. `repaint` gives every frame the new colors that one frame got, also when skin and clothes share colors. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file. `--one-texture` moves the rest of the animation to the new sheet too.
+The frames come from an `.achj` or `.achx` animation file, which pngcli never changes. A frame can have several drawings, such as a cape with a layer for each pose and a clasp in front of it. A drawing can also go behind the character, or partly behind and partly in front, such as a backpack and its strap: keep the character as a layer between the two, and write `drawing pack.sprite around <layer> on hero.achj`. `draw --ops` moves frames that need more room to free spots on the sheet, and writes the new boxes and offsets as operations for `aecli`, the FlatRedBall2 animation tool, which changes the file. `--one-texture` moves the rest of the animation to the new sheet too.
 
 For a quick change to a PNG, `pixels` prints it as one plain grid and `draw` turns the edited grid back.
 
@@ -114,9 +111,7 @@ pngcli preview look.png --frames "Before=hero.achx" --frames "Second hero=hero2.
 
 - A sprite or a grid holds up to 93 colors. Art with more is refused; keep it as a PNG.
 - Animation files are read only with Pixel coordinates, not UV.
-- `boxes` guesses. Sprites that touch come out as one until `--grid` splits them; it suggests how, but misses some and can take a single big drawing for tiles. Letters drawn with an outline or in several colors can come out as sprites.
+- `boxes` lists sprites that touch as one until `--grid` splits them, and loose parts as several.
 - `recolors` doesn't find a copy that has two of the colors made one.
-- `follow` tells frames apart by their pixels. A plain round head can look 97% the same from behind, so look at the frames it is NOT SURE of. `--track` follows one part of the art, such as a hat, when the rest moves on its own.
-- `repaint` finds clothes by the art around each pixel. Check the places it is NOT SURE of, and recolor a frame of each view that looks different.
 - PNGs with 16 bits per channel are refused.
 - Written PNGs are always 32-bit RGBA, and keep no metadata.
