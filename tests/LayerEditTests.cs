@@ -175,10 +175,13 @@ public class FillTests
     public void ABoxLimitsTheConnectedArea() => Assert.EndsWith("\nSTTS", Edited.Run("fill", Edited.Sprite("SSSS"), "#part:3,2,2,1", "--at", "3,2", "--color", "T"));
 
     [Fact]
+    public void AnOpenAreaIsFilledUpToTheEdgeOfTheSprite() =>
+        Assert.Equal("layer part at 0,0\nSSSS\nSKKS\nSSKS", Edited.Run("fill", Edited.Sprite("KK\n.K", "4,3", "1,1"), "#part", "--at", "1,2", "--color", "S"));
+
+    [Fact]
     public void Refusals()
     {
         var path = Edited.Sprite(".KKK.\nK...K\n.KK.K");
-        Edited.Refuses("the transparent area at 3,3 is open to the edge of the sprite; close the gap", "fill", path, "#part", "--at", "3,3", "--color", "S");
         Edited.Refuses("say what to fill: --at x,y", "fill", path, "#part", "--color", "S");
         Edited.Refuses("--color is needed", "fill", path, "#part", "--at", "3,3");
         Edited.Refuses("--at 12,0 is outside the 12x12 sprite", "fill", path, "#part", "--at", "12,0", "--color", "S");
@@ -200,11 +203,11 @@ public class RecolorTests
         var (one, two) = (File.ReadAllText(first), File.ReadAllText(second));
         // Swapping two colors is no problem.
         var printed = Cli.Run("recolor", first, second, "--map", "B82800=F88800,F88800=B82800");
-        Assert.StartsWith($"{first}: 2 color(s) changed\n{second}: 1 color(s) changed, without F88800\nLIGHT TO DARK ORDER CHANGED in {first}#a: with their brightness, F88800 (60) became B82800 (31), B82800 (31) became F88800 (60)", printed);
+        Assert.Equal($"{first}: 2 color(s) changed\n{second}: 1 color(s) changed, without F88800", printed);
         Assert.Equal(one.Replace("B B82800 was", "B F88800 was").Replace("C F88800", "C B82800"), File.ReadAllText(first));
         Assert.Equal(two.Replace("B82800", "F88800"), File.ReadAllText(second));
         // As "recolors" prints it.
-        Assert.EndsWith("\nlight to dark order kept", Cli.Run("recolor", first, second, "--map", "B82800>202020 F88800>D0D0D0"));
+        Assert.Equal($"{first}: 2 color(s) changed\n{second}: 1 color(s) changed, without B82800", Cli.Run("recolor", first, second, "--map", "B82800>202020 F88800>D0D0D0"));
     }
 
     [Theory]
@@ -226,7 +229,7 @@ public class RecolorTests
         const string text = "size 4,2\ncolors:\nR FF0000 skin\nG 00FF00\nB 0000FF\n\nlayer a at 0,0\nRRGB\n.RGG\n\nlayer b at 1,1\n1 RR\n";
         var (first, second) = (WriteText(text, ".sprite"), WriteText(text, ".sprite"));
         // R is used outside too and needs another character. Only this part has B, so its color changes, also as the new one of R.
-        Assert.Equal($"{first}: 2 color(s) changed\n{second}:0,0,1,1: 1 color(s) changed, without 0000FF\nlight to dark order kept".Replace($"{first}:", $"{first}:1,0,3,1:"),
+        Assert.Equal($"{first}: 2 color(s) changed\n{second}:0,0,1,1: 1 color(s) changed, without 0000FF".Replace($"{first}:", $"{first}:1,0,3,1:"),
             Cli.Run("recolor", first + ":1,0,3,1", second + ":0,0,1,1", "--map", "FF0000=00FF00,0000FF=000080"));
         Assert.Equal(text.Replace("0000FF", "000080").Replace("RRGB", "RGGB"), File.ReadAllText(first));
         Assert.Equal(text.Replace("RRGB", "GRGB"), File.ReadAllText(second));

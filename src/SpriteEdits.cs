@@ -130,11 +130,6 @@ partial class Sprite
         }
     }
 
-    /// <summary>The colors that each layer has in a box.</summary>
-    /// <param name="layerName">Null for every layer.</param>
-    public IEnumerable<(string Layer, IReadOnlySet<uint> Colors)> ColorsOf(string? layerName, Box box) => Layers.Where(l => layerName == null || l.Name == layerName)
-        .Select(l => (l.Name, (IReadOnlySet<uint>)RowsOf(l).SelectMany((r, y) => r.Where((_, x) => box.Holds(l.X + x, l.Y + y))).Select(c => colors[c]).ToHashSet()));
-
     char GivenCharacter(string text) => colors.ContainsKey(text[0]) ? text[0]
         : throw new CliError($"\"{text}\" has no color in the sprite; add it below \"{Grid.ColorsLine}\", or give the color itself as RRGGBB");
 

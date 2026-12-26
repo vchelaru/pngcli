@@ -5,14 +5,12 @@ static class Outline
 {
     public const string LeftRight = "left-right", TopBottom = "top-bottom";
 
-    /// <summary>The pixels and their mirror image, about the axis where most of them already have a counterpart.</summary>
+    /// <summary>The pixels and their mirror image, about the middle of the box around them.</summary>
     public static HashSet<(int X, int Y)> Symmetrical(HashSet<(int X, int Y)> pixels, string sides)
     {
         if (sides == TopBottom) return [.. Symmetrical([.. pixels.Select(p => (p.Y, p.X))], LeftRight).Select(p => (p.Y, p.X))];
         // Twice the position of the axis, because it can be between two pixels.
-        var (least, most) = (pixels.Min(p => p.X), pixels.Max(p => p.X));
-        var reach = (most - least) / 2;
-        var axis = Enumerable.Range(least + most - reach, 2 * reach + 1).OrderBy(a => Math.Abs(a - least - most)).MaxBy(a => pixels.Count(p => pixels.Contains((a - p.X, p.Y))));
+        var axis = pixels.Min(p => p.X) + pixels.Max(p => p.X);
         return [.. pixels, .. pixels.Select(p => (axis - p.X, p.Y))];
     }
 

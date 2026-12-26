@@ -25,13 +25,7 @@ static class FillCommand
         while (open.TryPop(out var pixel))
         {
             var (x, y) = pixel;
-            if (!limit.Holds(x, y))
-            {
-                // Transparent pixels around the picture belong to no part, so an area that reaches the edge has leaked out.
-                if (old == Grid.Transparent && edit.Box == null) throw new CliError($"the transparent area at {start.X},{start.Y} is open to the edge of the sprite; close the gap in the outline around it first, or give the box to stay in after the layer, as :x,y,w,h");
-                continue;
-            }
-            if (pixels[x, y] != old) continue;
+            if (!limit.Holds(x, y) || pixels[x, y] != old) continue;
             pixels[x, y] = color;
             foreach (var next in new[] { (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1) }) open.Push(next);
         }
