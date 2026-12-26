@@ -10,6 +10,7 @@ static class Cli
         ["draw"] = DrawCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,
+        ["preview"] = PreviewCommand.Run,
     };
 
     /// <summary>Runs one command and returns what it prints.</summary>

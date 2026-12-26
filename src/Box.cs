@@ -27,5 +27,11 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
 
     public bool FitsIn(Image image) => Left >= 0 && Top >= 0 && Width <= image.Width - Left && Height <= image.Height - Top;
 
+    /// <param name="file">The image's name in the message.</param>
+    public void CheckInside(Image image, string file)
+    {
+        if (!FitsIn(image)) throw new CliError($"box {this} is outside the {image.Width}x{image.Height} image {file}");
+    }
+
     public override string ToString() => $"{Left},{Top},{Width},{Height}";
 }

@@ -5,6 +5,7 @@ static class DiffCommand
     public static string Run(string[] argv)
     {
         var args = new Arguments("diff", argv, 2, "out");
+        if (args.Get("out") is { } path) Image.CheckOutput(path, args.Positional[0], args.Positional[1]);
         var (a, b) = (Image.Read(args.Positional[0]), Image.Read(args.Positional[1]));
         if (a.Width != b.Width || a.Height != b.Height) throw new CliError($"sizes differ: {a.Width}x{a.Height} and {b.Width}x{b.Height}");
 

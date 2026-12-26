@@ -9,9 +9,9 @@ static class PlaceCommand
     {
         var args = new Arguments("place", argv, 3, "at");
         var (sheetFile, output) = (args.Positional[0], args.Positional[2]);
-        if (Path.GetFullPath(sheetFile).Equals(Path.GetFullPath(output), StringComparison.OrdinalIgnoreCase))
-            throw new CliError("<out.png> must be a new path, not the sheet; copy it over the sheet after checking it");
+        Image.CheckOutput(output, sheetFile, args.Positional[1]);
         var (sheet, image) = (Image.Read(sheetFile), Image.Read(args.Positional[1]));
+        if (image.Width > sheet.Width || image.Height > sheet.Height) throw new CliError($"the {image.Width}x{image.Height} image is bigger than the {sheet.Width}x{sheet.Height} sheet");
         var (x, y) = args.Get("at") is { } at ? Box.ParsePoint(at) : FindFree(sheet, image.Width, image.Height);
         var box = new Box(x, y, image.Width, image.Height);
         if (!box.FitsIn(sheet)) throw new CliError($"{image.Width}x{image.Height} at {x},{y} does not fit the {sheet.Width}x{sheet.Height} sheet");

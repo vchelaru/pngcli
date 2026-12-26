@@ -92,6 +92,7 @@ static class Grid
                 || !uint.TryParse(words[1], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color))
                 throw Error(line, "expected a character and its color as RRGGBB or RRGGBBAA, such as \"A FF8800\"");
             if (words[0][0] == Transparent) throw Error(line, $"\"{Transparent}\" is always transparent; use another character");
+            if (words[1].Length == 8 && (color & 0xFF) == 0) throw Error(line, $"{words[1]} is fully transparent, so \"{words[0]}\" would draw nothing; use \"{Transparent}\" for transparent pixels");
             if (!colors.TryAdd(words[0][0], words[1].Length == 6 ? color << 8 | 0xFF : color)) throw Error(line, $"\"{words[0]}\" already has a color");
         }
 

@@ -86,6 +86,7 @@ public class GridTests
     [InlineData("A\ncolors:\nA", "line 3: expected a character and its color")]
     [InlineData("A\ncolors:\nA FF0000\nA 00FF00", "line 4: \"A\" already has a color")]
     [InlineData("A\ncolors:\n. FF0000", "line 3: \".\" is always transparent")]
+    [InlineData("A\ncolors:\nA FF000000", "line 3: FF000000 is fully transparent")]
     [InlineData("AA", "no \"colors:\" line")]
     [InlineData("colors:\nA FF0000", "no rows of pixels")]
     [InlineData("", "no rows of pixels")]

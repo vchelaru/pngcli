@@ -48,6 +48,7 @@ jobs:
           check/pngcli.exe draw check/printed.txt check/again.png
           $result = check/pngcli.exe diff check/drawn.png check/again.png
           if ($result -ne '{"different":0,"bounds":null}') { throw "the round trip changed pixels: $result" }
+          check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Twice=check/drawn.png + check/again.png@1,1"
 
       - uses: actions/upload-artifact@v4
         with:
