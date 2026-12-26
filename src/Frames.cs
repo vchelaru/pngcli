@@ -16,7 +16,8 @@ class ReadFiles
 /// <param name="Name">What it is in there, such as WalkDown/0, or its box.</param>
 /// <param name="Turn">How the game turns it. The picture is as on the sheet.</param>
 /// <param name="X">The offset of its middle in the game, with y up.</param>
-record Frame(string Source, string Name, Picture Picture, Turn Turn = default, decimal X = 0, decimal Y = 0)
+/// <param name="Seconds">How long the game shows it, or 0 when that isn't known.</param>
+record Frame(string Source, string Name, Picture Picture, Turn Turn = default, decimal X = 0, decimal Y = 0, decimal Seconds = 0)
 {
     /// <summary>The size in the game.</summary>
     public (int Width, int Height) Size => Turn.Diagonal ? (Picture.Box.Height, Picture.Box.Width) : (Picture.Box.Width, Picture.Box.Height);
@@ -53,7 +54,7 @@ record Frame(string Source, string Name, Picture Picture, Turn Turn = default, d
     public static Frame[] Find(string text, ReadFiles files)
     {
         if (Animation.FileEnd(text) is >= 0 and var end)
-            return [.. files.Animation(text[..end]).Find(text[end..].TrimStart('#')).Select(f => new Frame(text[..end], f.Name, Picture.Of(f, text[..end], files), f.Turn, f.X, f.Y))];
+            return [.. files.Animation(text[..end]).Find(text[end..].TrimStart('#')).Select(f => new Frame(text[..end], f.Name, Picture.Of(f, text[..end], files), f.Turn, f.X, f.Y, f.Seconds))];
         var picture = Picture.Read(text, files: files);
         var colon = text.LastIndexOf(':');
         return [new(colon >= 0 && text.AsSpan(colon).Count(',') == 3 ? text[..colon] : text, $"{picture.Box}", picture)];

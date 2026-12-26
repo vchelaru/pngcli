@@ -30,6 +30,7 @@ static class Cli
         ["diff"] = DiffCommand.Run,
         ["preview"] = PreviewCommand.Run,
         ["lineup"] = LineupCommand.Run,
+        ["animate"] = AnimateCommand.Run,
     };
 
     /// <summary>Runs one command and returns what it prints.</summary>

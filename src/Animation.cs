@@ -11,7 +11,8 @@ namespace PngCli;
 
 /// <param name="Image">The path of the image it is on.</param>
 /// <param name="X">The offset of the frame's middle, with y up.</param>
-record AnimationFrame(string Chain, int Number, string Image, Box Box, decimal X, decimal Y, bool FlipHorizontal, bool FlipVertical, bool FlipDiagonal)
+/// <param name="Seconds">How long it is shown, or 0 when the file doesn't say.</param>
+record AnimationFrame(string Chain, int Number, string Image, Box Box, decimal X, decimal Y, bool FlipHorizontal, bool FlipVertical, bool FlipDiagonal, decimal Seconds)
 {
     public string Name => $"{Chain}/{Number}";
     public Turn Turn => new(FlipHorizontal, FlipVertical, FlipDiagonal);
@@ -42,21 +43,21 @@ class Animation
         file = path;
         if (!File.Exists(path)) throw new CliError($"file not found: {path}");
         var folder = Path.GetDirectoryName(path) ?? "";
-        string? coordinates;
+        string? coordinates, unit;
         IEnumerable<(string Name, IEnumerable<Func<string, string?>> Frames)> source;
         try
         {
             if (path.EndsWith("x", StringComparison.OrdinalIgnoreCase))
             {
                 var root = XDocument.Load(path).Root!;
-                coordinates = (string?)root.Element("CoordinateType");
+                (coordinates, unit) = ((string?)root.Element("CoordinateType"), (string?)root.Element("TimeMeasurementUnit"));
                 source = root.Elements("AnimationChain").Select(c => ((string?)c.Element("Name") ?? "",
                     c.Elements("Frame").Select(f => (Func<string, string?>)(name => (string?)f.Element(name)))));
             }
             else
             {
                 var root = JsonNode.Parse(File.ReadAllText(path), documentOptions: new() { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!.AsObject();
-                coordinates = (string?)root["coordinateType"];
+                (coordinates, unit) = ((string?)root["coordinateType"], (string?)root["timeMeasurementUnit"]);
                 source = (root["animationChains"]?.AsArray() ?? []).Select(c => ((string?)c!["name"] ?? "",
                     (c["frames"]?.AsArray() ?? []).Select(f => (Func<string, string?>)(name => f![JsonNamingPolicy.CamelCase.ConvertName(name)]?.ToString()))));
             }
@@ -69,7 +70,8 @@ class Animation
         {
             var (left, top) = (Edge("Left"), Edge("Top"));
             return new(chain, number, Shorten(Path.Combine(folder, value("TextureName") ?? "")), new(left, top, Edge("Right") - left, Edge("Bottom") - top),
-                Number("RelativeX"), Number("RelativeY"), Flag("FlipHorizontal"), Flag("FlipVertical"), Flag("FlipDiagonal"));
+                Number("RelativeX"), Number("RelativeY"), Flag("FlipHorizontal"), Flag("FlipVertical"), Flag("FlipDiagonal"),
+                decimal.TryParse(value("FrameLength"), NumberStyles.Float, CultureInfo.InvariantCulture, out var length) ? unit == "Millisecond" ? length / 1000 : length : 0);
 
             int Edge(string side) => (int)Math.Round(Number(side + "Coordinate"));
             decimal Number(string name) => value(name) is not { } text ? 0

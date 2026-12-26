@@ -60,6 +60,12 @@ pngcli measure new.sprite --against art/Sheet.sheet
 pngcli lineup look.png art/hero.sprite new.sprite art/enemy.sprite --zoom 1,6 --numbered
 ```
 
+`animate` makes a GIF from sprites or frames of an animation, and a still picture that marks what changed in each step. It fails when a part named with `--solid` isn't the same in every frame:
+
+```
+pngcli animate walk.gif walk0.sprite walk1.sprite walk2.sprite --times 0.15,0.1,0.15 --solid beak --solid head
+```
+
 A `.frames` file puts a part that was drawn once, such as the hat, on every frame of an animation. `follow` writes it, with the place in each frame found from how the art moves, and changing a place is one line:
 
 ```

@@ -13,6 +13,8 @@ static class PreviewCommand
     const double GhostOpacity = 0.4;
     /// <summary>In a table, between the cells and between the parts it is split into.</summary>
     const int CellGap = 8, PartGap = 32;
+    /// <summary>A --view that ends the row.</summary>
+    const string NewRow = "new-row";
     const string NoFrame = "no frame";
 
     /// <param name="X">Where the left edge of the picture's box goes.</param>
@@ -34,7 +36,8 @@ static class PreviewCommand
     {
         var args = new Arguments("preview", argv, 1, "zoom columns", repeatable: "view frames", output: 0, flags: "onion");
         var files = new ReadFiles();
-        var views = args.All("view").Select(v => ParseView(v, files)).ToArray();
+        int? columns = args.Get("columns") is { } given ? Box.ParsePixels("columns", given, 1, 1000) : null;
+        var views = InRows([.. args.All("view")], files, ref columns);
         if (views.Length > 0 && args.All("frames").Any()) throw new CliError("give --view or --frames, not both");
         // Frames of several files are for comparing them, so each file or name is a column. Boxes of pictures have no names to put in a row.
         var columnsOfFrames = Columns(args.All("frames"));
@@ -47,24 +50,42 @@ static class PreviewCommand
         if (isTable) return WriteTable(Output(), columnsOfFrames, args, files);
         View[] frames = [.. args.All("frames").SelectMany(f => FrameViews(f, files))];
         if (frames.Length > 0) views = frames;
-        if (views.Length == 0) throw new CliError("nothing to show; give at least one --view \"<title>=<image>\", or --frames");
-        Image.CheckOutput(Output(), [.. views.SelectMany(v => v.Layers).Select(l => l.Picture.File)]);
+        if (!views.Any(v => v != null)) throw new CliError("nothing to show; give at least one --view \"<title>=<image>\", or --frames");
+        Image.CheckOutput(Output(), [.. views.SelectMany(v => v?.Layers ?? []).Select(l => l.Picture.File)]);
         var pairs = args.All("frames").Any(IsPairs);
         if (pairs && !args.All("frames").All(IsPairs)) throw new CliError($"give {FrameList.Extension} files or frames to --frames, not both in one picture");
-        int? columns = args.Get("columns") is { } given ? Box.ParsePixels("columns", given, 1, 1000) : null;
         if (pairs && columns % 2 == 1) throw new CliError($"--columns must be even for a {FrameList.Extension} file, because each frame is shown before and after its drawing, side by side: {columns}");
         var group = pairs ? 2 : 1;
         if (args.Has("onion"))
         {
             // Of a pair, only the picture with the drawing gets one, and it is the one of the pair before.
-            views = [.. views.Select((v, i) => i >= group && (!pairs || i % 2 == 1) && views[i - group].Group == v.Group ? v with { Ghost = views[i - group] } : v)];
-            if (!views.Any(v => v.Ghost != null)) throw NoOnion();
+            View?[] plain = [.. views];
+            for (var i = group; i < views.Length; i++)
+                if (plain[i] is { } view && (!pairs || i % 2 == 1) && (pairs ? plain[i - group] : plain[..i].LastOrDefault(v => v != null)) is { } before && before.Group == view.Group) views[i] = view with { Ghost = before };
+            if (!views.Any(v => v?.Ghost != null)) throw NoOnion();
         }
-        return Write(Output(), views, args.Get("zoom"), group, columns, crops: frames.Length > 0);
+        return Write(Output(), views, args.Get("zoom"), group, columns, crops: frames.Length > 0, hasRows: args.All("view").Contains(NewRow));
 
         // A file with only points shows each frame once.
         bool IsPairs(string text) => FrameList.IsFrameList(text) && FrameList.Load(text, files, withPoints: true).Frames.Count > 0;
         string Output() => args.Positional[0];
+    }
+
+    /// <summary>What --view was given, with null for each cell to leave empty: the ones asked for, and those up to the end of a row that was ended early.</summary>
+    /// <param name="columns">Left out, and with rows that were ended, it becomes the length of the longest.</param>
+    static View?[] InRows(string[] given, ReadFiles files, ref int? columns)
+    {
+        if (given.Contains(NewRow) && columns == null)
+        {
+            var (longest, length) = (1, 0);
+            foreach (var view in given) longest = Math.Max(longest, length = view == NewRow ? 0 : length + 1);
+            columns = longest;
+        }
+        var views = new List<View?>();
+        foreach (var view in given)
+            if (view == NewRow) while (views.Count % columns!.Value != 0) views.Add(null);
+            else views.Add(view == "empty" ? null : ParseView(view, files));
+        return [.. views];
     }
 
     static CliError NoOnion() => new("--onion shows the view before faintly behind each view, and needs two views or two frames of one animation chain");
@@ -221,12 +242,14 @@ static class PreviewCommand
         return (views, new(left, top, (int)(right - left), (int)(bottom - top)));
     }
 
+    /// <param name="cells">What to show, with null for a cell to leave empty.</param>
     /// <param name="zoomText">The value of --zoom, or null for the most that fits.</param>
     /// <param name="group">How many views belong together and have to stay side by side.</param>
     /// <param name="crops">Whether to leave out what is empty in all of them, but for a margin of a pixel.</param>
-    public static string Write(string output, View[] views, string? zoomText, int group = 1, int? columnCount = null, bool crops = false)
+    /// <param name="hasRows">Whether other columns would take apart rows that were ended early.</param>
+    public static string Write(string output, View?[] cells, string? zoomText, int group = 1, int? columnCount = null, bool crops = false, bool hasRows = false)
     {
-        (views, var area) = LineUp(views, crops);
+        var (views, area) = LineUp([.. cells.OfType<View>()], crops);
         long width = area.Width, height = area.Height;
         var zoom = zoomText is { } text ? ParseZoom(text) : Largest(DefaultZoom, columnCount) ?? 1;
         var (columns, sheetWidth, sheetHeight) = Layout(zoom, columnCount);
@@ -235,18 +258,22 @@ static class PreviewCommand
             // With the columns that were asked for, and with the zoom that was.
             var fits = new List<string>();
             if (columnCount != null && Largest(zoom, columnCount) is { } smaller) fits.Add($"--columns {columnCount} --zoom {smaller}");
-            if ((zoomText != null && Fits(zoom, null) ? zoom : Largest(zoomText == null ? DefaultZoom : zoom, null)) is { } best) fits.Add($"--columns {Layout(best, null).Columns} --zoom {best}");
+            // Other columns would take apart the rows that leave cells empty.
+            if (!hasRows && (zoomText != null && Fits(zoom, null) ? zoom : Largest(zoomText == null ? DefaultZoom : zoom, null)) is { } best) fits.Add($"--columns {Layout(best, null).Columns} --zoom {best}");
             throw TooLarge(sheetWidth, sheetHeight, zoom, columnCount != null ? columns : null, fits, (area.Width, area.Height));
         }
 
         var sheet = new Sheet((int)sheetWidth, (int)sheetHeight);
         var titleHeight = TitleHeight(zoom);
-        for (var i = 0; i < views.Length; i++)
+        var shown = new Queue<View>(views);
+        for (var i = 0; i < cells.Length; i++)
         {
+            if (cells[i] == null) continue;
+            var view = shown.Dequeue();
             var viewLeft = Gap + i % columns * ((int)CellWidth(zoom) + Gap);
             var viewTop = Gap + i / columns * (titleHeight + (int)height * zoom + Gap);
-            WriteLines(sheet, Lines(views[i].Title, zoom), viewLeft, viewTop);
-            Show(sheet, views[i], viewLeft, viewTop + titleHeight, zoom, area);
+            WriteLines(sheet, Lines(view.Title, zoom), viewLeft, viewTop);
+            Show(sheet, view, viewLeft, viewTop + titleHeight, zoom, area);
         }
         sheet.Image.Write(output);
         return Printed(sheetWidth, sheetHeight, zoom, area);
@@ -254,7 +281,7 @@ static class PreviewCommand
         long CellWidth(int z) => Math.Max(width * z, Math.Min(TitleCharacters * PixelFont.Advance - 1, views.Max(v => PixelFont.Width(v.Title))) * TextScale);
         int TitleHeight(int z) => views.Max(v => Lines(v.Title, z).Count) * LineHeight;
         List<string> Lines(string title, int z) => Wrap(title, (int)Math.Min(title.Length, (CellWidth(z) / TextScale + 1) / PixelFont.Advance));
-        (int Columns, long Width, long Height) Layout(int z, int? columns) => Sheet.Arrange(views.Length, CellWidth(z), TitleHeight(z) + height * z, Gap, group, columns);
+        (int Columns, long Width, long Height) Layout(int z, int? columns) => Sheet.Arrange(cells.Length, CellWidth(z), TitleHeight(z) + height * z, Gap, group, columns);
         bool Fits(int z, int? columns) => Layout(z, columns) is var l && Math.Max(l.Width, l.Height) <= MaxSide;
         int? Largest(int most, int? columns) => Enumerable.Range(1, Math.Min(most, MaxSide)).Reverse().Where(z => Fits(z, columns)).Select(z => (int?)z).FirstOrDefault();
     }

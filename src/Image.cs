@@ -15,6 +15,14 @@ class Image(int width, int height, byte[] pixels)
 
     public Span<byte> At(int x, int y) => Pixels.AsSpan((y * Width + x) * 4, 4);
 
+    /// <summary>The color of every pixel, row by row, with 0 for each that is fully transparent.</summary>
+    public uint[] Colors()
+    {
+        var colors = new uint[Width * Height];
+        for (var i = 0; i < colors.Length; i++) if (Pixels[i * 4 + 3] != 0) colors[i] = Grid.Color(Pixels.AsSpan(i * 4, 4));
+        return colors;
+    }
+
     static ReadOnlySpan<byte> Signature => [0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10];
 
     public static bool IsPng(ReadOnlySpan<byte> file) => file.StartsWith(Signature);
@@ -51,9 +59,9 @@ class Image(int width, int height, byte[] pixels)
     /// <summary>Refuses an output that would replace an input, or can't be written.</summary>
     public static void CheckOutput(string path, params string[] inputs) => CheckOutput(path, makesFolder: false, inputs);
 
-    public static void CheckOutput(string path, bool makesFolder, string[] inputs)
+    public static void CheckOutput(string path, bool makesFolder, string[] inputs, string extension = ".png")
     {
-        if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png: {path}");
+        if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a {extension}: {path}");
         if (inputs.Any(i => Path.GetFullPath(i).Equals(Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
             throw new CliError($"{path} is one of the inputs; the output must be a new path, to copy over the original after checking it");
         var folder = Path.GetDirectoryName(Path.GetFullPath(path));

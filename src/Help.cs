@@ -603,6 +603,8 @@ static class Help
                                      in a second part beside the first when that shows them larger.
                                      A column can have a name: "Before=hero.achj#Walk*". Selections with the same name are one column.
             --zoom <n>               Picture pixels per image pixel. Default: 10, or the most that fits.
+            --view empty             Leaves a cell empty. --view new-row goes on in the next row and leaves the rest of this one empty; without
+                                     --columns, the longest row then says how many there are.
             --columns <n>            Views in a row. Default: as many as make the picture nearly square, or for a table the parts that show it largest;
                                      there, 3 files with --columns 6 are two parts side by side.
             --onion                  Shows the view before, or the frame before in the same chain, faintly behind each one, so that jitter
@@ -635,6 +637,41 @@ static class Help
             """
             pngcli lineup look.png Sheet.png:0,0,32,48 new.sprite Sheet.png:32,0,32,48 --zoom 1,6 --numbered
             """),
+        new("animate",
+            "Make an animated GIF, a still that marks what changes in each step, and check that solid parts stay the same",
+            "pngcli animate <out.gif> <image | hero.achj#chain>... [--times <s>,<s>...] [--solid <part>]... [--covered <part>]... [--scale <n>] [--background <color>] [--title <text>]",
+            """
+            The frames play in the order given, over and over. An image can be given twice, and can be a box on a sheet, such as
+            Sheet.png:0,0,32,48. Images stand on the same bottom edge; frames of an animation go where the game shows them. A line
+            marks the floor, below the lowest pixel of all frames.
+            Next to <out.gif> it writes <out>-still.png, for anyone who can't see motion. It has every frame with its time, and below
+            it the frame in gray with what changed since the one before: came, gone or another color. The first frame is compared
+            with the last one, because that is where the loop closes.
+            --solid <part>     Repeatable. A part that may move by whole pixels and has to look the same in every frame, such as a beak: a
+                               layer of the first frame, or a box in it as x,y,w,h or beak=x,y,w,h. In a .sprite that has a layer
+                               with that name, the layer is checked; anywhere else the part is looked for in the picture. When it grew,
+                               shrank, changed color or is behind something in one frame and not in another, the command says in
+                               which frame, rows and pixels, marks them in the still and ends with exit code 2. Both pictures are
+                               written all the same.
+                               In a picture, other places can look like the part. When there are fewer of them than in the first frame,
+                               it fails too, because the part or another one changed. A line with UNSURE or "note:" says what
+                               can't be told from the picture; a layer with the same name in every frame settles it.
+            --covered <part>   The same for a part that something else may be in front of. In a picture without layers, any other color on
+                               the part then counts as something in front of it, so use layers to be sure.
+            --times <s>,<s>    How long each frame is shown, in seconds: one for all, or one for each. Default: as in the animation
+                               file, or 0.1 for images. A GIF counts in hundredths of a second, and 0.02 is the shortest.
+            --scale <n>        Picture pixels per image pixel. Default: 10, or the most that fits. The still uses a smaller one when it has to.
+            --background <color>    RRGGBB. Default: A0A0A0, or another when a frame has that color.
+            --title <text>     Written above the picture.
+            A box is counted from the corner of the first frame, as the game shows it. So are the rows and pixels of a frame that is wrong.
+            Prints one line of JSON: width, height, scale, frames and seconds. Then the still's path, a line for each frame with its
+            time and the columns of its lowest row, on the floor or above it, one for each step with what changed, and one for each part with how
+            far it moved from its place in the first frame. Columns and boxes in these lines are counted from the first frame's corner.
+            """,
+            """
+            pngcli animate walk.gif walk0.sprite walk1.sprite walk2.sprite --times 0.15,0.1,0.15 --solid beak --solid head
+              pngcli animate walk.gif hero.achj#WalkRight --solid helmet=8,2,16,10
+            """),
     ];
 
     public static CommandHelp? Find(string command) => Commands.FirstOrDefault(c => c.Name == command);
@@ -659,6 +696,7 @@ static class Help
               and "draw --ops" puts them into the sheet and writes the change to the animation for "aecli edit".
             Another hero from an animation, with other colors: "recolor hero.achx --out hero2.png".
             A new sprite for existing art: "measure" it --against that art, then look at both in a "lineup".
+            A walk or other motion: "animate" it with --solid for each part that has to stay the same, and look at the still.
             A quick change to a PNG: "pixels" to a file, edit the rows, "draw", then "preview" before and after and look.
             An output path can also be given as "--out <path>".
             """.ReplaceLineEndings("\n");
