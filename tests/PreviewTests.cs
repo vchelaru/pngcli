@@ -77,6 +77,30 @@ public class PreviewTests
     }
 
     [Fact]
+    public void TheNumberOfColumnsCanBeChosen()
+    {
+        string[] views = [.. "ABC".SelectMany(t => new[] { "--view", $"{t}={WritePng(1, Red)}" })];
+        Show(out var printed, [.. views, "--zoom", "20", "--columns", "1"]);
+        Assert.StartsWith("{\"width\":52,\"height\":184,", printed);
+        Show(out printed, [.. views, "--zoom", "20", "--columns", "3"]);
+        Assert.StartsWith("{\"width\":124,\"height\":72,", printed);
+        Refusal.Contains("--columns must be a whole number", ["preview", NewPath(), .. views, "--columns", "0"]);
+    }
+
+    [Fact]
+    public void OnionShowsTheViewBeforeFaintlyBehind()
+    {
+        var (low, high) = (WritePng(1, Red), WritePng(1, Blue, Blue));
+        string[] views = ["--view", $"A={high}", "--view", $"B={low}", "--view", $"C={low}", "--zoom", "20", "--columns", "3"];
+        var at = Show([.. views, "--onion"]);
+        var next = Left + 20 + 16;
+        // 40% of blue over the light square; only what the view itself leaves open, and only of the view right before.
+        Assert.Equal([Blue, 0x7A7AE0FFu, Red, Light], [at(Left, Top), at(next, Top), at(next, Top + 20), at(next + 36, Top)]);
+        Assert.Equal(Light, Show(views)(next, Top));
+        Refusal.Contains("needs two views", "preview", NewPath(), "--view", $"A={low}", "--onion");
+    }
+
+    [Fact]
     public void EachViewHasItsTitleAbove()
     {
         var image = WritePng(1, Red);

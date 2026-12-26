@@ -183,6 +183,46 @@ public class LayerTests
         "size 3,2\ncolors:\nC FF0000   main\n A 00FF00FF unused\nB 0000FF\n\n\nlayer base  at 0,1\n0 CCC\n\nlayer hat at 1,0\nBC\n.A\n",
         Add(Before, WritePng(2, Blue, Red, Clear, Green), "--at", "1,0"));
 
+    // Two characters share a color, and a pose is drawn again with more rows and a color that is new.
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void AReplacedLayerOnlyChangesItsOwnLines(string end)
+    {
+        var before = "size 4,4\ncolors:\nA 000000\nb 000000 edge\n\nlayer back at 0,0\nA\n\nlayer pose at 1,1 hidden\n1 AA\n\nlayer front at 0,0\nA".Replace("\n", end);
+        var path = WriteText(before, ".sprite");
+        // No box line and not as big as the sprite, so it goes where the layer was. b needs no color of its own here.
+        Assert.Equal("{\"layer\":\"1,1,2,2\",\"line\":10}", Cli.Run("layer", path, WriteText("b.\nAZ\ncolors:\nZ FF0000\n"), "pose", "--replace"));
+        Assert.Equal(before.Replace("b 000000 edge", $"b 000000 edge{end}B FF0000").Replace("1 AA", $"b.{end}AB"), File.ReadAllText(path));
+        // An image, and another place.
+        Cli.Run("layer", path, WritePng(1, Red), "pose", "--replace", "--at", "3,0");
+        Assert.Equal(before.Replace("b 000000 edge", $"b 000000 edge{end}B FF0000").Replace("pose at 1,1", "pose at 3,0").Replace("1 AA", "B"), File.ReadAllText(path));
+        // The last layer has no line end.
+        Cli.Run("layer", path, WriteText("box 1,2,1,2\nb\nb"), "front", "--replace");
+        Assert.EndsWith($"layer front at 1,2{end}b{end}b", File.ReadAllText(path));
+        Refusal.Contains("there is no layer \"other\"", "layer", path, WritePng(1, Red), "other", "--replace");
+        Refusal.Contains("leave out --behind", "layer", path, WritePng(1, Red), "pose", "--replace", "--behind", "front");
+        Refusal.Contains("line 1: \"Q\", pixel 1 of the row, has no color", "layer", path, WriteText("Q"), "pose", "--replace");
+    }
+
+    [Fact]
+    public void ALayerIsDrawnOverAFrameAndReadAgainWithoutIt()
+    {
+        // A 2x2 frame at 4,2 of a picture.
+        var sheet = WritePng(6, [.. Enumerable.Range(0, 24).Select(i => i switch { 16 => Green, 17 => Blue, 23 => Blue, _ => Clear })]);
+        var path = WriteText("size 2,2\ncolors:\nA 0000FF\nC FF0000\n\nlayer base at 0,0\nA\n", ".sprite");
+        var grid = Cli.Run("pixels", path + "#new", "--over", sheet + ":4,2,2,2");
+        Assert.Equal($"box 0,0,2,2\nx 01\n0 DB\n1 .B\ncolors:\nA 0000FF 0\nC FF0000 0\nB under 0000FF 2\nD under 00FF00 1\nnote: {path} has no layer \"new\" yet, only base", grid);
+        // What is drawn covers the frame, and what is left of the frame isn't part of the layer.
+        Cli.Run("layer", path, WriteText(grid.Replace("1 .B", "1 CB")), "new");
+        Assert.EndsWith("\nlayer new at 0,1\nC\n", File.ReadAllText(path));
+        Assert.Contains("\n0 DB\n1 CB\n", Cli.Run("pixels", path + "#new", "--over", sheet + ":4,2,2,2"));
+        // The sprite's corner 1 to the right in the frame.
+        Assert.Contains("\n0 B.\n1 CB\n".Replace("CB", "C."), Cli.Run("pixels", path + "#new", "--over", sheet + ":4,2,2,2", "--at", "1,0").Replace("1 CB", "1 C."));
+        Refusal.Contains("give --at x,y", "pixels", path, "--over", sheet);
+        Refusal.Contains("--at is only for --over", "pixels", path, "--at", "0,0");
+    }
+
     [Theory]
     [InlineData("size 1,1\r\n\r\ncolors:\r\nA 000000\r\n\r\nlayer a at 0,0\r\nA\r\n\r\nlayer b at 0,0\r\nA\r\n",
         "size 1,1\r\n\r\ncolors:\r\nA 000000\r\nB FF0000\r\n\r\nlayer a at 0,0\r\nA\r\n\r\nlayer new at 0,0\r\nB\r\n\r\nlayer b at 0,0\r\nA\r\n", 10)]

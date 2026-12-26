@@ -30,6 +30,10 @@ readonly record struct Box(int Left, int Top, int Width, int Height)
         return numbers;
     }
 
+    /// <summary>The smallest box that holds all of these.</summary>
+    public static Box Around(IEnumerable<Box> boxes) => boxes.Aggregate((a, b) => new Box(Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), 0, 0) is var corner
+        ? corner with { Width = Math.Max(a.Right, b.Right) - corner.Left, Height = Math.Max(a.Bottom, b.Bottom) - corner.Top } : a);
+
     public bool FitsIn(Image image) => Left >= 0 && Top >= 0 && Width <= image.Width - Left && Height <= image.Height - Top;
 
     public bool Holds(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;

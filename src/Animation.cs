@@ -79,6 +79,10 @@ class Animation
     /// <summary>The path without "..", and relative when the animation's was.</summary>
     static string Shorten(string path) => (Path.IsPathRooted(path) ? Path.GetFullPath(path) : Path.GetRelativePath(".", path)).Replace('\\', '/');
 
+    /// <summary>The other chains with the same boxes in the same order.</summary>
+    public IEnumerable<string> Mirrored(string chain) => chains.Find(c => c.Name == chain).Frames is { } frames
+        ? chains.Where(c => c.Name != chain && c.Frames.Select(f => (f.Image, f.Box)).SequenceEqual(frames.Select(f => (f.Image, f.Box)))).Select(c => c.Name) : [];
+
     /// <param name="name">A chain, whose name can have "*" in it, then "/number" for one frame of it. Empty for every frame.</param>
     public AnimationFrame[] Find(string name)
     {

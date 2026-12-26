@@ -9,6 +9,8 @@ static class Grid
     public const char Transparent = '.';
     public const string ColorsLine = "colors:";
     const string Note = "note:";
+    /// <summary>After a character that only shows what is behind a grid, and is transparent in it.</summary>
+    const string Below = "under";
     /// <summary>In front of the lines that number the columns, where a row has its number.</summary>
     const string ColumnMark = "x";
 
@@ -16,7 +18,8 @@ static class Grid
     public const string Characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#@$%&*+=?!<>/\\|^~-_:;,(){}[]'\"`";
 
     /// <param name="given">Characters that some colors already have in a sprite. The grid uses them, and leaves them alone for other colors while it can.</param>
-    public static string Print(Image image, Box box, Dictionary<uint, char> given)
+    /// <param name="under">Art to show where the image is transparent, in characters of its own. A grid read again leaves it out.</param>
+    public static string Print(Image image, Box box, Dictionary<uint, char> given, Image? under = null)
     {
         var (counts, hidden) = Count(image, box);
         if (counts.Length > Characters.Length)
@@ -24,6 +27,16 @@ static class Grid
         var characters = counts.Where(c => given.ContainsKey(c.Color)).ToDictionary(c => c.Color, c => given[c.Color]);
         var free = Characters.Except(characters.Values).OrderBy(given.ContainsValue).ToArray();
         foreach (var (color, character) in counts.Select(c => c.Color).Where(c => !characters.ContainsKey(c)).ToArray().Zip(free)) characters[color] = character;
+
+        var below = new Dictionary<uint, char>();
+        (uint Color, int Count)[] belowCounts = under == null ? [] : Count(under, box).Colors;
+        if (under != null)
+        {
+            // All characters of the sprite stay free for drawing.
+            var left = Characters.Except(characters.Values).Except(given.Values).ToArray();
+            if (belowCounts.Length > left.Length) throw new CliError($"the art below has {belowCounts.Length} colors, and only {left.Length} characters are free; print a smaller --box");
+            below = belowCounts.Zip(left).ToDictionary(c => c.First.Color, c => c.Second);
+        }
 
         var numberWidth = $"{box.Bottom - 1}".Length;
         var text = new StringBuilder($"box {box}\n");
@@ -35,10 +48,17 @@ static class Grid
         for (var y = box.Top; y < box.Bottom; y++)
         {
             text.Append($"{y}".PadLeft(numberWidth)).Append(' ');
-            text.Append(Row(image, box, y, characters)).Append('\n');
+            var row = Row(image, box, y, characters);
+            if (under != null) row = string.Concat(row.Zip(Row(under, box, y, below)).Select(p => p.First == Transparent ? p.Second : p.First));
+            text.Append(row).Append('\n');
         }
         text.Append(ColorsLine);
         foreach (var (color, count) in counts) text.Append($"\n{characters[color]} {Hex(color)} {count}");
+        if (under != null)
+        {
+            foreach (var (color, character) in given.Where(g => !characters.ContainsKey(g.Key))) text.Append($"\n{character} {Hex(color)} 0");
+            foreach (var (color, count) in belowCounts) text.Append($"\n{below[color]} {Below} {Hex(color)} {count}");
+        }
         if (hidden > 0) text.Append($"\n{Note} {hidden} fully transparent pixels hold a color that can't be seen; the grid leaves it out");
         return text.ToString();
     }
@@ -77,6 +97,15 @@ static class Grid
     /// <param name="file">The name to give in messages.</param>
     public static Image Parse(string text, string file)
     {
+        var (rows, colors, _) = Read(text, file);
+        return Paint(rows, colors, file);
+    }
+
+    /// <summary>The rows of a grid, the colors of their characters, and the box that Print wrote above it.</summary>
+    /// <param name="known">Colors for the characters that the grid's own list doesn't have. With it, the list is optional.</param>
+    public static (List<(int Line, string Pixels)> Rows, Dictionary<char, uint> Colors, Box? Box) Read(string text, string file, IReadOnlyDictionary<char, uint>? known = null)
+    {
+        Box? box = null;
         var rows = new List<(int Line, string Pixels)>();
         var colors = NewColors();
         var (inColors, blankLine) = (false, 0);
@@ -86,17 +115,19 @@ static class Grid
             var line = i + 1;
             var words = Words(lines[i]);
             if (words.Length == 0) { if (rows.Count > 0 && blankLine == 0) blankLine = line; continue; }
-            if (inColors) { if (words[0] != Note) AddColor(colors, words, file, line); continue; }
+            if (inColors) { if (words is [[var mark], Below, ..] && colors.TryAdd(mark, 0)) continue; if (words[0] != Note) AddColor(colors, words, file, line); continue; }
             if (words is [ColorsLine]) { inColors = true; continue; }
-            if (words is ["box" or ColumnMark, _] && rows.Count == 0) continue;
+            if (words is ["box", var given] && rows.Count == 0) { box = PngCli.Box.TryParse(given); continue; }
+            if (words is [ColumnMark, _] && rows.Count == 0) continue;
             if (words is ["size", _] && rows.Count == 0) throw Error(file, line, $"this is a sprite or a sheet, not a plain grid; its name has to end in {Sprite.Extension} or {SpriteSheet.Extension}");
 
             AddRow(rows, words, blankLine, file, line);
         }
         if (rows.Count == 0) throw new CliError($"{file}: no rows of pixels");
-        if (!inColors) throw new CliError($"{file}: no \"{ColorsLine}\" line; the color of each character goes below it");
+        if (!inColors && known == null) throw new CliError($"{file}: no \"{ColorsLine}\" line; the color of each character goes below it");
 
-        return Paint(rows, colors, file);
+        foreach (var (character, color) in known ?? new Dictionary<char, uint>()) colors.TryAdd(character, color);
+        return (rows, colors, box);
     }
 
     /// <param name="blankLine">The number of the blank line above this one, if it is inside the grid.</param>

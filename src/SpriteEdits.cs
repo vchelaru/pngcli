@@ -58,13 +58,75 @@ partial class Sprite
         foreach (var (character, color) in colors)
         {
             if (map.New(color) is not { } to) continue;
-            var index = ColorLineOf(character) - 1;
-            // The note behind the color can hold the same text.
-            var (line, old) = (lines[index], Grid.Words(lines[index])[1]);
-            var start = line.IndexOf(old, line.IndexOf(character) + 1, StringComparison.Ordinal);
-            lines[index] = line[..start] + Grid.Hex(to) + line[(start + old.Length)..];
+            ChangeColor(lines, character, to);
         }
         return (string.Join('\n', lines), [.. map.Old.Where(colors.ContainsValue)]);
+    }
+
+    /// <summary>This sprite's text with other colors for some characters.</summary>
+    public string WithColor(IEnumerable<char> characters, string color)
+    {
+        var lines = text.Split('\n');
+        foreach (var character in characters) ChangeColor(lines, character, VisibleColor(color));
+        return string.Join('\n', lines);
+    }
+
+    void ChangeColor(string[] lines, char character, uint to)
+    {
+        var index = ColorLineOf(character) - 1;
+        // The note behind the color can hold the same text.
+        var (line, old) = (lines[index], Grid.Words(lines[index])[1]);
+        var start = line.IndexOf(old, line.IndexOf(character) + 1, StringComparison.Ordinal);
+        lines[index] = line[..start] + Grid.Hex(to) + line[(start + old.Length)..];
+    }
+
+    /// <summary>This sprite's text with other colors in a box of its layers, and the old ones that were there.</summary>
+    /// <param name="layerName">Null for every layer.</param>
+    public (string Text, uint[] Found) WithColors(ColorMap map, string? layerName, Box box)
+    {
+        var lines = text.Split('\n');
+        var (inside, outside) = (new HashSet<char>(), new HashSet<char>());
+        ForEachPixel((layer, x, y, c) => (IsPart(layer, x, y) ? inside : outside).Add(c));
+        var changing = inside.Where(c => map.New(colors[c]) != null).ToArray();
+
+        // A character that only this part has can change its color. The others need one that has the new color.
+        var now = new Dictionary<char, uint>(colors);
+        foreach (var c in changing.Where(c => !outside.Contains(c)))
+        {
+            now[c] = map.New(colors[c])!.Value;
+            ChangeColor(lines, c, now[c]);
+        }
+        var (changes, added) = (new Dictionary<char, char>(), new List<string>());
+        foreach (var c in changing.Where(outside.Contains))
+        {
+            var color = map.New(colors[c])!.Value;
+            var character = now.FirstOrDefault(n => n.Value == color).Key;
+            if (character == default)
+            {
+                CheckColors(now.Count, "with these colors the sprite");
+                character = Grid.Characters.First(free => !now.ContainsKey(free));
+                now[character] = color;
+                added.Add(ColorLine(character, color));
+            }
+            changes[c] = character;
+        }
+        foreach (var layer in Layers)
+            for (var row = 0; row < layer.Image.Height; row++)
+            {
+                var pixels = Grid.Words(lines[layer.Line + row])[^1];
+                var changed = string.Concat(pixels.Select((c, i) => changes.TryGetValue(c, out var to) && IsPart(layer, layer.X + i, layer.Y + row) ? to : c));
+                if (changed != pixels) lines[layer.Line + row] = ChangeWord(lines[layer.Line + row], ^1, changed);
+            }
+        return (InsertColors([.. lines], added), [.. map.Old.Where(o => inside.Any(c => colors[c] == o))]);
+
+        bool IsPart(SpriteLayer layer, int x, int y) => (layerName == null || layer.Name == layerName) && box.Holds(x, y);
+        void ForEachPixel(Action<SpriteLayer, int, int, char> action)
+        {
+            foreach (var layer in Layers)
+                foreach (var (row, y) in RowsOf(layer).Select((r, i) => (r, i)))
+                    for (var i = 0; i < row.Length; i++)
+                        if (row[i] != Grid.Transparent) action(layer, layer.X + i, layer.Y + y, row[i]);
+        }
     }
 
     char GivenCharacter(string text) => colors.ContainsKey(text[0]) ? text[0]

@@ -10,7 +10,7 @@ static class FollowCommand
 
     public static string Run(string[] argv)
     {
-        var args = new Arguments("follow", argv, 3, "on at around track", output: 0, more: true, flags: "behind");
+        var args = new Arguments("follow", argv, 3, "on at around track", output: 0, more: true, flags: "behind mirrored");
         var (output, drawingText) = (args.Positional[0], args.Positional[1]);
         if (!FrameList.IsFrameList(output)) throw new CliError($"the first argument must be a {FrameList.Extension} file to make or add to: {output}");
         var files = new ReadFiles();
@@ -18,9 +18,11 @@ static class FollowCommand
         var drawing = drawn.Picture;
         if (drawing.Image.Visible(drawing.Box) is not { } visible) throw new CliError($"nothing is visible in {drawingText}");
         var frames = args.Positional.Skip(2).SelectMany(f => Frame.Find(f, files)).ToArray();
+        if (args.Has("mirrored")) frames = Frame.WithMirrored(frames, files);
         var list = File.Exists(output) ? FrameList.Load(output, files) : null;
-        var entries = list?.Entries ?? [];
-        if (entries.Count == 0) SpriteCommand.CheckNew(output);
+        if (list == null) SpriteCommand.CheckNew(output);
+        // A frame can have other drawings too, each with a place of its own.
+        var entries = list?.EntriesOf(drawn.Text) ?? [];
 
         var on = args.Get("on") is not { } onText ? frames[0]
             : Frame.Find(onText, files) is [var one] ? one : throw new CliError($"--on takes the one frame the drawing was made for: {onText}");
@@ -69,13 +71,13 @@ static class FollowCommand
         // Two frames that show the same pixels need the drawing in the same place.
         string SameAs(Frame frame) => done.Concat(entries.Select(e => e.Frame)).Where(f => !f.IsSame(frame)).ToArray() is var earlier
             && earlier.FirstOrDefault(f => IsSameBox(f, frame.Picture.File, frame.Picture.Box)) is { } box ? $"; the same box as {box.Label}"
-            : earlier.FirstOrDefault(f => (f.Picture.Box.Width, f.Picture.Box.Height) == (frame.Picture.Box.Width, frame.Picture.Box.Height) && f.Picture.Image.Part(f.Picture.Box).LooksLike(frame.Picture.Image.Part(frame.Picture.Box))) is { } picture
+            : earlier.FirstOrDefault(frame.LooksLike) is { } picture
                 ? $"; the same picture as {picture.Label}" : "";
 
         // Other frames of the animations that show a box that now has the drawing.
         IEnumerable<string> NotGiven() => done.Where(f => Animation.IsAnimation(f.Source)).GroupBy(f => f.Source).SelectMany(source => files.Animation(source.Key).Find("")
             .Where(f => !done.Concat(entries.Select(e => e.Frame)).Any(d => d.Name == f.Name && d.Source == source.Key) && done.Exists(d => IsSameBox(d, f.Image, f.Box)))
-            .GroupBy(f => f.Chain).Select(c => $"NOT GIVEN: {c.Key} (frames {string.Join(' ', c.Select(f => f.Number))}) shows some of the same boxes"));
+            .GroupBy(f => f.Chain).Select(c => $"NOT GIVEN: {c.Key} (frames {string.Join(' ', c.Select(f => f.Number))}) shows some of the same boxes{(files.Animation(source.Key).Mirrored(c.Key).Any(m => done.Exists(d => d.Source == source.Key && d.Name.StartsWith($"{m}/", StringComparison.Ordinal))) ? "; add --mirrored to include it" : "")}"));
 
         static bool IsSameBox(Frame frame, string file, Box box) => frame.Picture.Box == box && frame.Picture.File == file;
 

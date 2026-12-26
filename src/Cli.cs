@@ -23,6 +23,7 @@ static class Cli
         ["palette"] = PaletteCommand.Run,
         ["recolors"] = RecolorsCommand.Run,
         ["follow"] = FollowCommand.Run,
+        ["repaint"] = RepaintCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,
         ["preview"] = PreviewCommand.Run,

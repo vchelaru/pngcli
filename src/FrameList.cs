@@ -22,28 +22,51 @@ partial class FrameList
         /// <summary>That part in the drawing's image.</summary>
         public Box Shown => Visible with { Left = Visible.Left - X + Drawing.Picture.Box.Left, Top = Visible.Top - Y + Drawing.Picture.Box.Top };
 
-        /// <summary>Draws the drawing over and behind the frame.</summary>
+        /// <summary>Draws the part that goes behind the art, or the one in front of it.</summary>
         /// <param name="left">Where the frame's left edge is in the target.</param>
-        public void Paint(Image target, int left, int top)
+        public void Paint(Image target, int left, int top, bool isBack)
         {
+            if ((isBack ? Drawing.Back : Drawing.Front) is not { } image) return;
             for (var y = Visible.Top; y < Visible.Bottom; y++)
                 for (var x = Visible.Left; x < Visible.Right; x++)
                 {
-                    var (fromX, fromY) = (Shown.Left + x - Visible.Left, Shown.Top + y - Visible.Top);
+                    var drawn = image.At(Shown.Left + x - Visible.Left, Shown.Top + y - Visible.Top);
                     var art = target.At(left + x, top + y);
-                    if (Drawing.Back != null && Drawing.Back.At(fromX, fromY) is var back && back[3] != 0)
-                    {
-                        byte[] pixel = [.. back];
-                        if (art[3] != 0) Sprite.Blend(pixel, art);
-                        pixel.CopyTo(art);
-                    }
-                    if (Drawing.Front != null && Drawing.Front.At(fromX, fromY) is var front && front[3] != 0) Sprite.Blend(art, front);
+                    if (drawn[3] == 0) continue;
+                    if (!isBack) { Sprite.Blend(art, drawn); continue; }
+                    byte[] pixel = [.. drawn];
+                    if (art[3] != 0) Sprite.Blend(pixel, art);
+                    pixel.CopyTo(art);
                 }
         }
     }
 
+    /// <summary>A frame with all of its drawings, the first at the back.</summary>
+    public record DrawnFrame(Entry[] Entries)
+    {
+        public Frame Frame => Entries[0].Frame;
+        public int Line => Entries[0].Line;
+        public string Label => Entries.Select(e => e.Label).FirstOrDefault(l => l != Frame.Label, Frame.Label);
+
+        /// <summary>Everything drawn, in the frame.</summary>
+        public Box Visible { get; } = Box.Around(Entries.Select(e => e.Visible));
+
+        /// <summary>The same for frames with the same drawings in the same places.</summary>
+        public string Look { get; } = string.Join('\n', Entries.Select(e => $"{e.Drawing.Text} at {e.Visible}"));
+
+        /// <param name="left">Where the frame's left edge is in the target.</param>
+        public void Paint(Image target, int left, int top)
+        {
+            foreach (var entry in Entries.Reverse()) entry.Paint(target, left, top, isBack: true);
+            foreach (var entry in Entries) entry.Paint(target, left, top, isBack: false);
+        }
+    }
+
     public List<Entry> Entries { get; } = [];
+
+    public List<DrawnFrame> Frames { get; } = [];
     readonly List<(string Drawing, string Source, string Frame)> off = [];
+    readonly string folder;
 
     /// <summary>A frame, the drawing's place in it, and maybe a name.</summary>
     [GeneratedRegex(@"^(.+?)\s+at\s+(-?\d+,-?\d+)(?:\s+(.+))?$")]
@@ -51,6 +74,13 @@ partial class FrameList
 
     /// <summary>Whether a drawing already has a line for a frame that is left out.</summary>
     public bool IsOff(string drawing, Frame frame) => off.Exists(o => o.Frame == frame.Name && IsPath(o.Drawing, drawing) && IsPath(o.Source, frame.Source));
+
+    /// <summary>The frames that have a drawing.</summary>
+    /// <param name="drawing">With its path relative to the current folder.</param>
+    public List<Entry> EntriesOf(string drawing) => [.. Entries.Where(e => IsPath(TextOf(e.Drawing), drawing))];
+
+    /// <summary>What a command can be given for a drawing in the file.</summary>
+    public string TextOf(Drawing drawing) => Path.Combine(folder, drawing.Text);
 
     static bool IsPath(string a, string b) => Path.GetFullPath(a).Equals(Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
@@ -60,7 +90,7 @@ partial class FrameList
 
     FrameList(string text, string path, ReadFiles files)
     {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
         (Drawing Drawing, string Source)? drawing = null;
         var lines = text.Split('\n');
         for (var i = 0; i < lines.Length; i++)
@@ -86,13 +116,18 @@ partial class FrameList
                 var match = FrameLine.Match(content);
                 if (!match.Success || Box.TryParsePoint(match.Groups[2].Value) is not var (x, y)) throw new CliError("expected \"<frame> at x,y\", such as \"WalkDown/0 at 0,-6\", or \"32,0,32,48 at 0,-6\" for a box of a picture");
                 var frame = match.Groups[1].Value;
-                if (Frame.Find($"{current.Source}{(Animation.IsAnimation(current.Source) ? "#" : ":")}{frame}", files) is not [var only]) throw new CliError($"{frame} is more than one frame; give each its own line");
-                if (Entries.Find(e => e.Frame.IsSame(only)) is { } other) throw new CliError($"{frame} already is on line {other.Line}");
-                Entries.Add(new(line, current.Drawing, only, x, y, match.Groups[3] is { Success: true } label ? label.Value : only.Label));
+                // One line can be for several frames, such as Walk*/0.
+                foreach (var one in Frame.Find($"{current.Source}{(Animation.IsAnimation(current.Source) ? "#" : ":")}{frame}", files))
+                {
+                    if (Entries.Find(e => e.Frame.IsSame(one) && e.Drawing.Text == current.Drawing.Text) is { } other) throw new CliError($"{one.Name} already is on line {other.Line} with this drawing");
+                    Entries.Add(new(line, current.Drawing, one, x, y, match.Groups[3] is { Success: true } label ? label.Value : one.Label));
+                }
             }
             catch (CliError e) { throw Grid.Error(path, line, e.Message); }
         }
         if (Entries.Count == 0) throw new CliError($"{path} has no frames");
+        foreach (var entry in Entries)
+            if (!Frames.Exists(f => f.Frame.IsSame(entry.Frame))) Frames.Add(new([.. Entries.Where(e => e.Frame.IsSame(entry.Frame))]));
     }
 
     /// <summary>Adds lines to the end of a file, or makes it. What is already there stays as it is.</summary>

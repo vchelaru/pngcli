@@ -73,6 +73,12 @@ jobs:
           check/pngcli.exe draw check/around.frames check/copy.png --ops check/new.json --new-boxes
           check/pngcli.exe draw check/art.sprite check/drawn.png check/row.png --cells --columns 2 --gap 1
           check/pngcli.exe recolor check/art.sprite --map "27212A=101010,FF0000=F0F0F0"
+          check/pngcli.exe sprite check/walk.achj#Walk/0 check/red.sprite
+          check/pngcli.exe recolor check/red.sprite:0,0,2,2 --map "27212A=C02020"
+          check/pngcli.exe repaint check/new.frames check/red.sprite check/walk.achj --mirrored
+          check/pngcli.exe pixels check/red.sprite#base --over check/walk.achj#Walk/0 > check/grid.txt
+          check/pngcli.exe layer check/red.sprite check/grid.txt base --replace
+          check/pngcli.exe preview check/onion.png --view "A=check/red.sprite" --view "B=check/art.sprite" --onion --columns 1
           check/pngcli.exe preview check/frames.png --frames check/hat.frames
           check/pngcli.exe preview check/look.png --view "Drawn=check/drawn.png" --view "Sprite=check/art.sprite + check/again.png@1,1"
 

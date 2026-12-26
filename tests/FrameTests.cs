@@ -79,7 +79,7 @@ public class FrameTests
     {
         var folder = Folder();
         var frame = In(folder, $"anim/{animation}#Walk/1");
-        Assert.StartsWith("box 8,0,8,8\n", Cli.Run("pixels", frame));
+        Assert.StartsWith("box 0,0,8,8\n", Cli.Run("pixels", frame));
         Assert.Contains("\"width\":8,\"height\":8", Cli.Run("sprite", frame, In(folder, "new.sprite")));
         Assert.StartsWith("{\"different\":0,", Cli.Run("diff", frame, In(folder, "new.sprite")));
         Assert.Contains("\"area\":\"0,-2,8,10\"", Cli.Run("preview", NewPath(), "--view", $"A={frame} + {In(folder, "head.sprite#hat")}@0,-2"));
@@ -280,7 +280,6 @@ public class FrameTests
     [InlineData("drawing head.sprite#hat", "line 1: expected \"drawing <image> on <animation or picture>\"")]
     [InlineData("drawing head.sprite#cap on anim/hero.achj", "line 1: there is no layer \"cap\"")]
     [InlineData("drawing head.sprite#hat on anim/hero.achj\nWalk/0 0,0", "line 2: expected \"<frame> at x,y\"")]
-    [InlineData("drawing head.sprite#hat on anim/hero.achj\nWalk at 0,0", "line 2: Walk is more than one frame")]
     [InlineData("drawing head.sprite#hat on anim/hero.achj\nWalk/9 at 0,0", "so there is no Walk/9")]
     [InlineData("drawing head.sprite#hat on anim/hero.achj\nWalk/0 at 0,0\nWalk/0 at 1,0", "line 3: Walk/0 already is on line 2")]
     [InlineData("drawing head.sprite#hat on anim/hero.achj", "has no frames")]
@@ -605,7 +604,95 @@ public class FrameTests
     {
         var folder = Roomy($"{Chain("A")}, {Chain("B")}, {Chain("C")}");
         var all = Cli.Run("follow", In(folder, "hat.frames"), In(folder, "hat.sprite"), In(folder, "a.achj#A"), In(folder, "a.achj#B"), "--at", "0,0");
-        Assert.EndsWith("B/0 at 0,0 - sure, 100% of the art around it is the same; the same box as A/0\nNOT GIVEN: C (frames 0) shows some of the same boxes", all);
+        Assert.EndsWith("B/0 at 0,0 - sure, 100% of the art around it is the same; the same box as A/0\nNOT GIVEN: C (frames 0) shows some of the same boxes; add --mirrored to include it", all);
+    }
+
+    // A drawing for each pose
+
+    /// <summary>Two 4x4 frames next to each other, chains that show them to the right and to the left, and a cape with a layer for each.</summary>
+    static string Poses()
+    {
+        var folder = Roomy("");
+        static string Json(string name, string more, params int[] left) => $"{{ \"name\": \"{name}\", \"frames\": [{string.Join(", ", left.Select(l => $"{{ \"textureName\": \"sheet.png\", \"leftCoordinate\": {l}, \"rightCoordinate\": {l + 4}, \"bottomCoordinate\": 4{more} }}"))}] }}";
+        File.WriteAllText(In(folder, "a.achj"), $"{{ \"coordinateType\": \"Pixel\", \"animationChains\": [{Json("WalkRight", "", 0, 4)}, {Json("Stand", "", 0)}, {Json("WalkLeft", ", \"flipHorizontal\": true", 0, 4)}] }}");
+        File.WriteAllText(In(folder, "cape.sprite"), "size 4,4\ncolors:\nW E0E0E0\nB 4060C0\nR FF0000\n\nlayer zero at 0,0\nW\nW\n\nlayer one at 1,0\nBB\n\nlayer clasp at 1,0\nR\n");
+        return folder;
+    }
+
+    [Fact]
+    public void EachPoseHasALayerAndAFrameSeveralDrawings()
+    {
+        var folder = Poses();
+        File.Copy(WritePng(12, [.. Enumerable.Range(0, 48).Select(i => i % 12 is 1 or 2 or 6 ? K : Clear)]), In(folder, "sheet.png"), overwrite: true);
+        // Below each other in the file: one behind the art, then another behind it that covers the first, and two in front.
+        var frames = Frames(folder, "drawing cape.sprite#one behind on a.achj\n\nWalk*/1 at 0,0\nWalkRight/0 at -1,0\n\ndrawing cape.sprite#zero behind on a.achj\n\nWalkRight/0 at 0,0\n\n"
+            + "drawing cape.sprite#one on a.achj\nWalkRight/1 at 0,2\n\ndrawing cape.sprite#clasp on a.achj\n\nWalkRight/1 at 0,2\n");
+        var output = NewPath();
+        Assert.Equal("frame corner at 0,0 of each box\nWalkRight/1 0,0,4,4\nWalkLeft/1 4,0,4,4\nWalkRight/0 8,0,4,4", Cli.Run("draw", frames, output, "--cells", "--columns", "3"));
+        var pixels = PixelsOf(output);
+        Assert.Equal([Clear, B, K, Clear], pixels[..4]);
+        Assert.Equal([Clear, Red, B, Clear], pixels[24..28]);
+        Assert.Equal([Clear, B, K, Clear], pixels[4..8]);
+        Assert.Equal([W, K, K, Clear], pixels[8..12]);
+        // The preview shows the same, in one picture for a frame.
+        var (shown, byHand) = (NewPath(), NewPath());
+        Cli.Run("preview", shown, "--frames", frames, "--zoom", "4", "--columns", "2");
+        Cli.Run("preview", byHand, "--view", $"WalkRight/1 before={In(folder, "a.achj")}#WalkRight/1", "--view", $"after, 3 drawings={output}:0,0,4,4",
+            "--view", $"WalkLeft/1 before, flipped in game={In(folder, "a.achj")}#WalkLeft/1", "--view", $"after, at 0,0={output}:4,0,4,4", "--view", $"WalkRight/0 before={In(folder, "a.achj")}#WalkRight/0", "--view", $"after, 2 drawings={output}:8,0,4,4", "--zoom", "4", "--columns", "2");
+        Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", shown, byHand));
+        Refusal.Contains("line 4: WalkLeft/1 already is on line 3 with this drawing", "draw", Frames(folder, "drawing cape.sprite#one on a.achj\n\nWalk*/1 at 0,0\nWalkLeft/1 at 1,0"), output, "--cells");
+    }
+
+    [Fact]
+    public void OnionShowsTheFrameBeforeOfTheSameChain()
+    {
+        var folder = Poses();
+        // The first frame has a pixel that the second one doesn't.
+        File.Copy(WritePng(12, [.. Enumerable.Range(0, 48).Select(i => i == 0 ? K : i == 6 ? Red : Clear)]), In(folder, "sheet.png"), overwrite: true);
+        uint[] Show(params string[] options)
+        {
+            var output = NewPath();
+            Cli.Run(["preview", output, "--zoom", "60", .. options]);
+            return PixelsOf(output);
+        }
+        // The top-left pixel of each picture, 240 wide with 16 between them, below the gap and the title.
+        uint[] Corners(uint[] pixels, int columns) => [.. Enumerable.Range(0, columns).Select(i => pixels[37 * (16 + columns * 256) + 17 + i * 256])];
+        string[] frames = ["--frames", In(folder, "a.achj#WalkRight"), "--frames", In(folder, "a.achj#Stand"), "--columns", "3"];
+        var (plain, onion) = (Corners(Show(frames), 3), Corners(Show([.. frames, "--onion"]), 3));
+        Assert.Equal([K, plain[1], K], plain);
+        Assert.NotEqual(plain[1], onion[1]);
+        // Another chain starts without one: its picture is as before.
+        var chains = new[] { "--frames", In(folder, "a.achj#WalkRight/1"), "--frames", In(folder, "a.achj#Stand/0"), "--columns", "2" };
+        Refusal.Contains("needs two views or two frames of one animation chain", ["preview", NewPath(), .. chains, "--onion"]);
+
+        // Before and after a drawing: only the pictures with the drawing get it.
+        var list = Frames(folder, "drawing cape.sprite#clasp on a.achj\n\nWalkRight/0 at 0,3\nWalkRight/1 at 0,3\n");
+        (plain, onion) = (Corners(Show("--frames", list, "--columns", "4"), 4), Corners(Show("--frames", list, "--columns", "4", "--onion"), 4));
+        Assert.Equal(plain[..3], onion[..3]);
+        Assert.NotEqual(plain[3], onion[3]);
+    }
+
+    [Fact]
+    public void FramesWithTheSameBoxCanHaveDifferentDrawings()
+    {
+        var folder = Poses();
+        var (report, _, sheet) = IntoSheet(folder, "drawing cape.sprite#zero on a.achj\nWalkRight/0 at 0,0\n\ndrawing cape.sprite#one on a.achj\nStand/0 at 0,0\n\ndrawing cape.sprite#clasp on a.achj\nStand/0 at 0,1\n");
+        Assert.StartsWith("WalkRight/0 0,0,4,4 -> 16,0,4,4, offset 0,0\nStand/0 0,0,4,4 -> 32,0,4,4, offset 0,0\n", report);
+        Assert.Equal([W, Red], [PixelsOf(sheet)[16], PixelsOf(sheet)[64 + 33]]);
+        Assert.Contains("WalkLeft (frames 0) shows the same boxes as WalkRight", report);
+    }
+
+    [Fact]
+    public void MirroredAddsTheChainsWithTheSameBoxesInTheSameOrder()
+    {
+        var folder = Poses();
+        string Follow(string layer, params string[] options) => Cli.Run(["follow", In(folder, "c.frames"), In(folder, $"cape.sprite#{layer}"), In(folder, "a.achj#WalkRight/0"), .. options]);
+        Assert.EndsWith("\nNOT GIVEN: Stand (frames 0) shows some of the same boxes\nNOT GIVEN: WalkLeft (frames 0) shows some of the same boxes; add --mirrored to include it", Follow("zero"));
+        Assert.Equal("WalkLeft/0 at 0,0 - sure, 100% of the art around it is the same; the same box as WalkRight/0\nNOT GIVEN: Stand (frames 0) shows some of the same boxes",
+            Follow("zero", "--mirrored"));
+        // Another drawing on the same frame gets lines of its own.
+        Assert.StartsWith("WalkRight/0 at 0,1 - the frame it was drawn on", Follow("clasp", "--at", "0,1"));
+        Assert.Equal("drawing cape.sprite#zero on a.achj\n\nWalkRight/0 at 0,0\nWalkLeft/0 at 0,0\n\ndrawing cape.sprite#clasp on a.achj\n\nWalkRight/0 at 0,1\n", File.ReadAllText(In(folder, "c.frames")));
     }
 
     // Contact sheet

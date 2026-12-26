@@ -69,5 +69,20 @@ class LayerEdit
         return $$"""{"layer":"{{now.X}},{{now.Y}},{{now.Image.Width}},{{now.Image.Height}}","line":{{now.Line}},"changed":{{changed}},"bounds":{{Json(bounds)}}{{extra}}}""";
     }
 
+    /// <summary>Gives characters that only this layer's box uses another color, and writes the file.</summary>
+    public string SaveColor(char[] characters, string color, Box box)
+    {
+        var text = Sprite.WithColor(characters, color);
+        var isChanged = text != Sprite.Text;
+        var changed = 0;
+        var bounds = LayerPixels.Bounds(box, (x, y) => isChanged && characters.Contains(Pixels[x, y]) && ++changed > 0);
+        if (isChanged) Sprite.Replace(file, text);
+        var now = Sprite.Layer(Name);
+        return $$"""{"layer":"{{now.X}},{{now.Y}},{{now.Image.Width}},{{now.Image.Height}}","line":{{now.Line}},"changed":{{changed}},"bounds":{{Json(bounds)}}{{Json(characters[0])}}}""";
+    }
+
+    /// <summary>The field that names the character a part has now.</summary>
+    public static string Json(char character) => $",\"character\":\"{(character is '"' or '\\' ? "\\" : "")}{character}\"";
+
     public static string Json(Box? box) => box is { } b ? $"\"{b}\"" : "null";
 }

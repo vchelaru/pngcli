@@ -16,7 +16,7 @@ static class DrawCommand
                 args.Get("gap") is { } gap ? Box.ParsePixels("gap", gap, 0, 256) : 0);
         if (!File.Exists(file)) throw new CliError($"file not found: {file}");
         if (ops != null && FrameList.IsFrameList(file)) return DrawIntoSheet(file, output, ops, texture, args.Has("new-boxes"));
-        if (FrameList.IsFrameList(file)) return DrawFrames(FrameList.Load(file, new()).Entries, output);
+        if (FrameList.IsFrameList(file)) return DrawFrames(FrameList.Load(file, new()).Frames, output);
         if (ops != null) throw new CliError($"--ops is for a {FrameList.Extension} file");
         if (Image.IsPng(File.ReadAllBytes(file))) throw new CliError($"{file} is a PNG; draw takes a sprite, a sheet or a grid, such as the output of \"pngcli pixels\"");
         Image.CheckOutput(output);
@@ -30,8 +30,8 @@ static class DrawCommand
     static string DrawIntoSheet(string file, string output, string opsFile, string? texture, bool newBoxes)
     {
         var files = new ReadFiles();
-        var entries = FrameList.Load(file, files).Entries;
-        Image.CheckOutput(output, [.. entries.SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.Picture.File })]);
+        var entries = FrameList.Load(file, files).Frames;
+        Image.CheckOutput(output, Inputs(entries));
         if (!opsFile.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) throw new CliError($"--ops must be a .json file: {opsFile}");
         if (Path.GetDirectoryName(Path.GetFullPath(opsFile)) is var folder && !Directory.Exists(folder)) throw new CliError($"folder not found: {folder}");
         var update = new SheetUpdate(file, entries, files, newBoxes);
@@ -40,15 +40,17 @@ static class DrawCommand
         return update.Report(opsFile);
     }
 
-    static string DrawFrames(List<FrameList.Entry> entries, string output)
+    static string[] Inputs(IEnumerable<FrameList.DrawnFrame> frames) => [.. frames.SelectMany(f => f.Entries).SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.Picture.File })];
+
+    static string DrawFrames(List<FrameList.DrawnFrame> entries, string output)
     {
-        Image.CheckOutput(output, [.. entries.SelectMany(e => new[] { e.Frame.Picture.File, e.Drawing.Picture.File })]);
+        Image.CheckOutput(output, Inputs(entries));
 
         var source = entries[0].Frame.Picture;
         if (entries.Find(e => e.Frame.Picture.File != source.File) is { } far)
             throw new CliError($"line {far.Line}: {far.Frame.Name} is in {far.Frame.Picture.File}, and {entries[0].Frame.Name} in {source.File}; add --cells to put frames of several images on a new one");
         var sheet = source.Image.Part(source.Image.Whole);
-        var drawn = new List<FrameList.Entry>();
+        var drawn = new List<FrameList.DrawnFrame>();
         foreach (var entry in entries)
         {
             var (frame, visible) = (entry.Frame.Picture.Box, entry.Visible);
@@ -58,7 +60,7 @@ static class DrawCommand
             if (drawn.Find(d => d.Frame.Picture.Box.Overlaps(frame)) is { } other)
             {
                 // An animation can show the same art twice.
-                if (other.Frame.Picture.Box == frame && other.Visible == visible && other.Drawing.Text == entry.Drawing.Text) continue;
+                if (other.Frame.Picture.Box == frame && other.Look == entry.Look) continue;
                 throw new CliError($"line {entry.Line}: {entry.Frame.Name} shares pixels of the sheet with {other.Frame.Name}, on line {other.Line}, but has the drawing in another place; make the lines the same, or add --ops <ops.json> or --cells to give each its own pixels");
             }
             entry.Paint(sheet, frame.Left, frame.Top);
@@ -73,10 +75,10 @@ static class DrawCommand
     {
         var read = new ReadFiles();
         var cells = files.SelectMany(f => FrameList.IsFrameList(f)
-            ? FrameList.Load(f, read).Entries.Select(e => (e.Label, e.Frame.Picture, Drawing: (FrameList.Entry?)e))
-            : Frame.Find(f, read).Select(f => (f.Label, f.Picture, Drawing: (FrameList.Entry?)null)))
+            ? FrameList.Load(f, read).Frames.Select(e => (e.Label, e.Frame.Picture, Drawing: (FrameList.DrawnFrame?)e))
+            : Frame.Find(f, read).Select(f => (f.Label, f.Picture, Drawing: (FrameList.DrawnFrame?)null)))
             .Select(c => (c.Label, c.Picture, c.Drawing, X: -(c.Picture.Box.Width / 2), Y: -c.Picture.Box.Height)).ToArray();
-        Image.CheckOutput(output, [.. cells.SelectMany(c => new[] { c.Picture.File, c.Drawing?.Drawing.Picture.File }).OfType<string>()]);
+        Image.CheckOutput(output, [.. cells.Select(c => c.Picture.File), .. Inputs(cells.Select(c => c.Drawing).OfType<FrameList.DrawnFrame>())]);
 
         // Counted from the middle of the bottom of each frame.
         var boxes = cells.SelectMany(c => new[] { c.Picture.Box with { Left = c.X, Top = c.Y }, c.Drawing?.Visible is { } v ? v with { Left = c.X + v.Left, Top = c.Y + v.Top } : c.Picture.Box with { Left = c.X, Top = c.Y } }).ToArray();

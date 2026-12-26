@@ -4,12 +4,13 @@ static class RecolorCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("recolor", argv, 1, "from to map", more: argv.Contains("--map"));
+        var args = new Arguments("recolor", argv, 1, "from to map box", more: argv.Contains("--map"));
         if (args.Get("map") is { } map)
         {
             if (args.Get("from") != null || args.Get("to") != null) throw new CliError("give --map, or --from and --to, not both");
-            return RecolorFiles(args.Positional, new(map));
+            return RecolorFiles(args.Positional, new(map), args.Get("box"));
         }
+        if (args.Get("box") is { } given) throw new CliError($"--box is for --map; without it, write the box after the layer: {args.Positional[0]}:{given}");
         var edit = new LayerEdit(args.Positional[0]);
         var (sprite, box) = (edit.Sprite, edit.Box ?? edit.Sprite.Area);
         var (from, to) = (Color("from"), Color("to"));
@@ -18,38 +19,52 @@ static class RecolorCommand
         var old = sprite.CharactersOf(from).Where(used.Contains).ToArray();
         if (old.Length == 0) throw new CliError($"{from} is not used in {args.Positional[0]}; it has {(used.Count == 0 ? "no visible pixels" : string.Join(' ', used.Order()))}");
 
-        // A character that nothing else uses is the part's own already, and changing its color changes one line.
+        // A character that nothing else uses is the part's own already, so only its line in the color list changes.
         if (to.Length != 1)
         {
             var elsewhere = sprite.Layers.Where(l => l.Name != edit.Name).SelectMany(l => Characters(sprite.PixelsOf(l), sprite.Area)).Concat(Used((x, y) => !box.Holds(x, y))).ToHashSet();
-            if (!old.Any(elsewhere.Contains))
-            {
-                sprite.CharacterFor(to);
-                throw new CliError($"only this part uses {string.Join(" and ", old.Select(c => $"\"{c}\""))}, so no other character is needed; write {to} as the color on {string.Join(" and ", old.Select(c => $"line {sprite.ColorLineOf(c)}"))} of the file");
-            }
+            if (!old.Any(elsewhere.Contains)) return edit.SaveColor(old, to, box);
         }
 
         var character = to.Length == 1 ? edit.Character(to) : edit.OwnCharacter(to);
         for (var y = box.Top; y < box.Bottom; y++)
             for (var x = box.Left; x < box.Right; x++)
                 if (old.Contains(edit.Pixels[x, y])) edit.Pixels[x, y] = character;
-        return edit.Save($",\"character\":\"{(character is '"' or '\\' ? "\\" : "")}{character}\"");
+        return edit.Save(LayerEdit.Json(character));
 
         string Color(string option) => args.Get(option) ?? throw new CliError($"--{option} is needed: a character of the sprite, or a color as RRGGBB or RRGGBBAA");
         IEnumerable<char> Used(Func<int, int, bool> where) => Characters(edit.Pixels, sprite.Area, where);
     }
 
-    /// <summary>Changes the color lists of whole sprites, so no row changes.</summary>
-    static string RecolorFiles(List<string> files, ColorMap map)
+    /// <summary>Changes colors in sprites, or in a layer or a box of them. A whole sprite only gets another color list, so no row changes.</summary>
+    static string RecolorFiles(List<string> targets, ColorMap map, string? box)
     {
-        if (files.Find(f => !File.Exists(f) && Picture.FileEnd(f) is >= 0 and var end && end < f.Length) is { } part)
-            throw new CliError($"--map recolors whole files; give {part[..Picture.FileEnd(part)]}, or use --from and --to for a layer or a box");
-        var edits = files.DistinctBy(Path.GetFullPath, StringComparer.OrdinalIgnoreCase).Select(f => (File: f, Edit: Sprite.LoadToEdit(f).WithColors(map))).ToArray();
-        var missing = map.Old.Except(edits.SelectMany(e => e.Edit.Found)).Select(Grid.Hex).ToArray();
-        if (missing.Length > 0) throw new CliError($"{string.Join(" and ", missing)} is in none of the files, so nothing was changed; \"pngcli palette\" lists the colors of a file");
+        var parts = targets.Select(t =>
+        {
+            var (file, layer, own) = Picture.Split(t);
+            if (own != null && box != null) throw new CliError($"give the box once, as --box or after the file: {t}");
+            return (Text: t, File: file, Layer: layer, Box: own ?? box);
+        }).DistinctBy(p => (Path.GetFullPath(p.File).ToUpperInvariant(), p.Layer, p.Box)).ToArray();
 
-        Sprite.Replace([.. edits.Where(e => e.Edit.Found.Length > 0).Select(e => (e.File, e.Edit.Text))]);
-        var lines = edits.Select(e => $"{e.File}: {e.Edit.Found.Length} color(s) changed" + (map.Old.Except(e.Edit.Found).ToArray() is { Length: > 0 } others ? $", without {string.Join(' ', others.Select(Grid.Hex))}" : ""));
+        var sprites = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
+        var results = new List<(string Target, uint[] Found)>();
+        foreach (var (target, file, layer, given) in parts)
+        {
+            // Several parts of one file change it one after the other.
+            var path = Path.GetFullPath(file);
+            var sprite = sprites.TryGetValue(path, out var changed) ? changed : Sprite.LoadToEdit(file);
+            if (layer != null) sprite.Layer(layer);
+            var area = given == null ? sprite.Area : Box.Parse(given);
+            if (!sprite.Area.Holds(area)) throw new CliError($"box {area} is outside the {sprite.Width}x{sprite.Height} sprite {file}");
+            var (text, found) = layer == null && given == null ? sprite.WithColors(map) : sprite.WithColors(map, layer, area);
+            sprites[path] = sprite.With(text, file);
+            results.Add((target, found));
+        }
+        var missing = map.Old.Except(results.SelectMany(r => r.Found)).Select(Grid.Hex).ToArray();
+        if (missing.Length > 0) throw new CliError($"{string.Join(" and ", missing)} is in none of the {(parts.All(p => p.Layer == null && p.Box == null) ? "files" : "parts")}, so nothing was changed; \"pngcli palette\" lists the colors of a file");
+
+        Sprite.Replace([.. sprites.Where(s => s.Value.IsChanged).Select(s => (s.Key, s.Value.Text))]);
+        var lines = results.Select(r => $"{r.Target}: {r.Found.Length} color(s) changed" + (map.Old.Except(r.Found).ToArray() is { Length: > 0 } others ? $", without {string.Join(' ', others.Select(Grid.Hex))}" : ""));
         return string.Join('\n', lines.Append(map.Shading()));
     }
 

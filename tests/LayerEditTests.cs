@@ -192,6 +192,38 @@ public class RecolorTests
     }
 
     [Fact]
+    public void AMapChangesOnlyABoxOrALayer()
+    {
+        const string text = "size 4,2\ncolors:\nR FF0000 skin\nG 00FF00\nB 0000FF\n\nlayer a at 0,0\nRRGB\n.RGG\n\nlayer b at 1,1\n1 RR\n";
+        var (first, second) = (WriteText(text, ".sprite"), WriteText(text, ".sprite"));
+        // R is used outside too and needs another character. Only this part has B, so its color changes, also as the new one of R.
+        Assert.Equal($"{first}: 2 color(s) changed\n{second}:0,0,1,1: 1 color(s) changed, without 0000FF\nlight to dark order kept".Replace($"{first}:", $"{first}:1,0,3,1:"),
+            Cli.Run("recolor", first + ":1,0,3,1", second + ":0,0,1,1", "--map", "FF0000=00FF00,0000FF=000080"));
+        Assert.Equal(text.Replace("0000FF", "000080").Replace("RRGB", "RGGB"), File.ReadAllText(first));
+        Assert.Equal(text.Replace("RRGB", "GRGB"), File.ReadAllText(second));
+
+        // One box for every file, a color that no character has, and a swap.
+        File.WriteAllText(first, text);
+        Cli.Run("recolor", first, "--box", "2,0,2,2", "--map", "00FF00=FF0000,FF0000=ABCDEF");
+        Assert.Equal(text.Replace("G 00FF00", "G FF0000").Replace("B 0000FF", "B 0000FF\nA ABCDEF").Replace("1 RR", "1 RA"), File.ReadAllText(first));
+
+        // Two parts of one file.
+        File.WriteAllText(first, text);
+        Cli.Run("recolor", first + "#b:1,1,1,1", first + "#a:0,0,1,1", "--map", "FF0000=0000FF");
+        Assert.Equal(text.Replace("1 RR", "1 BR").Replace("RRGB", "BRGB"), File.ReadAllText(first));
+    }
+
+    [Fact]
+    public void AColorThatOnlyThePartUsesChangesInTheList()
+    {
+        const string text = "size 3,1\ncolors:\nR FF0000 note\nG 00FF00\n\nlayer a at 0,0\nGRR\n";
+        var path = WriteText(text, ".sprite");
+        Assert.Equal("{\"layer\":\"0,0,3,1\",\"line\":6,\"changed\":2,\"bounds\":\"1,0,2,1\",\"character\":\"R\"}", Cli.Run("recolor", path + "#a:1,0,2,1", "--from", "FF0000", "--to", "0000FF"));
+        Assert.Equal(text.Replace("FF0000", "0000FF"), File.ReadAllText(path));
+        Assert.Contains("\"changed\":0,\"bounds\":null", Cli.Run("recolor", path + "#a", "--from", "R", "--to", "0000FF"));
+    }
+
+    [Fact]
     public void AllFilesOrNone()
     {
         var (first, second) = TwoFiles();
@@ -200,7 +232,10 @@ public class RecolorTests
         Assert.Throws<UnauthorizedAccessException>(() => Cli.Run("recolor", first, second, "--map", "B82800=0000FF"));
         File.SetAttributes(second, FileAttributes.Normal);
         Assert.Equal(before, File.ReadAllText(first));
-        Refusal.Contains("--map recolors whole files", "recolor", first, second + "#a", "--map", "B82800=0000FF");
+        Refusal.Contains("is outside the 1x1 sprite", "recolor", first, second + ":1,0,1,1", "--map", "B82800=0000FF");
+        Refusal.Contains("there is no layer \"x\"", "recolor", first, second + "#x", "--map", "B82800=0000FF");
+        Refusal.Contains("F88800 is in none of the parts", "recolor", first + ":0,0,1,1", second, "--map", "B82800=0000FF,F88800=000000");
+        Refusal.Contains("give the box once", "recolor", first + ":0,0,1,1", "--box", "0,0,1,1", "--map", "B82800=0000FF");
         Refusal.Contains("not both", "recolor", first, "--map", "B82800=0000FF", "--from", "B");
         Assert.Equal(before, File.ReadAllText(first));
     }
@@ -240,8 +275,6 @@ public class RecolorTests
     public void Refusals()
     {
         var path = TwoLayers();
-        // Nothing else uses Q, so one line of the file is all that has to change.
-        Edited.Refuses("only this part uses \"Q\", so no other character is needed; write FF0000 as the color on line 6 of the file", "recolor", path, "#part", "--from", "Q", "--to", "FF0000");
         Edited.Refuses("T is not used in", "recolor", path, "#part", "--from", "T", "--to", "FF0000");
         Edited.Refuses("it has K Q S", "recolor", path, "#part", "--from", "T", "--to", "FF0000");
         Edited.Refuses("--from can't be transparent", "recolor", path, "#part", "--from", ".", "--to", "FF0000");

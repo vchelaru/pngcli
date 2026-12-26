@@ -21,6 +21,8 @@ partial class Sprite
 
     readonly Dictionary<char, uint> colors = Grid.NewColors();
     readonly string text;
+    public IReadOnlyDictionary<char, uint> Colors => colors;
+
     /// <summary>The number of the last line of the color list.</summary>
     int lastColorLine;
 
@@ -32,6 +34,16 @@ partial class Sprite
 
     /// <summary>Writes an edited sprite over its file, unless a mistake in it would keep it from being read again.</summary>
     public static Sprite Replace(string path, string text) => Replace([(path, text)])[0];
+
+    /// <param name="file">Its name in messages.</param>
+    public static Sprite Parse(string text, string file) => new(text, file);
+
+    /// <summary>The sprite after a change, not written yet.</summary>
+    public Sprite With(string text, string file) => new(text, file) { IsChanged = IsChanged || text != this.text };
+
+    public bool IsChanged { get; private init; }
+
+    public string Text => text;
 
     /// <summary>Writes all of the edited sprites, or none when one of them can't be.</summary>
     public static Sprite[] Replace((string Path, string Text)[] edits)
@@ -171,9 +183,12 @@ partial class Sprite
 
     /// <summary>This sprite's text with a box of an image as a new layer in front. Everything already there stays as it is.</summary>
     /// <param name="x">Where the box's left edge goes.</param>
-    public string WithLayer(string name, Image image, Box box, int x, int y, string? behind = null)
+    /// <param name="replaces">Whether the layer is there and gets this as its new rows.</param>
+    /// <param name="typed">The rows of the grid that the image is from. A character that has the same color here stays as it was typed.</param>
+    public string WithLayer(string name, Image image, Box box, int x, int y, string? behind = null, bool replaces = false, string[]? typed = null)
     {
-        CheckNewName(name);
+        if (!replaces) CheckNewName(name);
+        var replaced = replaces ? Layer(name) : null;
         if (image.Visible(box) is not { } visible) throw new CliError($"nothing is visible in {box} of the image");
         var (left, top) = ((long)x + visible.Left - box.Left, (long)y + visible.Top - box.Top);
         if (left < 0 || top < 0 || left + visible.Width > Width || top + visible.Height > Height)
@@ -181,7 +196,20 @@ partial class Sprite
 
         var characters = Characters();
         var added = AddCharacters(characters, Grid.Count(image, visible).Colors.Select(c => c.Color));
-        var layerLines = LayerLines(name, image, visible, (int)left, (int)top, characters);
+        string[] layerLines = [.. LayerLines(name, image, visible, (int)left, (int)top, characters)];
+        if (typed != null)
+            for (var row = 0; row < visible.Height; row++)
+                layerLines[row + 1] = string.Concat(layerLines[row + 1].Select((c, i) => typed[visible.Top + row][visible.Left + i] is var own
+                    && colors.TryGetValue(own, out var color) && color == Grid.Color(image.At(visible.Left + i, visible.Top + row)) ? own : c));
+        if (replaced != null)
+        {
+            var all = text.Split('\n').ToList();
+            var (header, rowEnd, lastEnd) = (all[replaced.Line - 1], all[replaced.Line - 1].EndsWith('\r') ? "\r" : "", all[replaced.Line + replaced.Image.Height - 1].EndsWith('\r') ? "\r" : "");
+            all.RemoveRange(replaced.Line, replaced.Image.Height);
+            all[replaced.Line - 1] = ChangeWord(header, 3, $"{left},{top}");
+            all.InsertRange(replaced.Line, layerLines.Skip(1).Select((l, i) => l + (i == visible.Height - 1 ? lastEnd : rowEnd)));
+            return InsertColors(all, added, lastColorLine > replaced.Line ? visible.Height - replaced.Image.Height : 0);
+        }
         if (behind == null) return Append(added, layerLines);
         var lines = text.Split('\n').ToList();
         var line = Layer(behind).Line;

@@ -16,6 +16,9 @@ record Picture(string File, Image Image, Box Box, Dictionary<uint, char> Charact
             : new[] { ".png", Sprite.Extension, SpriteSheet.Extension }.Max(e => text.LastIndexOf(e, StringComparison.OrdinalIgnoreCase) is >= 0 and var i ? i + e.Length : -1);
     }
 
+    /// <summary>Whether a text names a file that Read takes, and not a grid.</summary>
+    public static bool IsKnown(string text) => FileEnd(text) >= 0;
+
     public static Picture Of(AnimationFrame frame, string animation, ReadFiles files)
     {
         try
