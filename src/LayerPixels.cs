@@ -25,9 +25,6 @@ class LayerPixels(Box sprite, int margin)
 
     public bool IsVisible(int x, int y) => this[x, y] != Grid.Transparent;
 
-    /// <summary>Whether a pixel is visible and so are the four next to it. Any other visible pixel is on the outline.</summary>
-    public bool IsInside(int x, int y) => IsVisible(x, y) && IsVisible(x - 1, y) && IsVisible(x + 1, y) && IsVisible(x, y - 1) && IsVisible(x, y + 1);
-
     /// <summary>The smallest box around the pixels of an area that meet a condition, or null when none does.</summary>
     public static Box? Bounds(Box area, Func<int, int, bool> condition)
     {

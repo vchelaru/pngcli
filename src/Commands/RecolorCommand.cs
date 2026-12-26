@@ -55,7 +55,6 @@ static class RecolorCommand
 
         var sprites = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
         var results = new List<(string Target, uint[] Found)>();
-        var places = new List<(string Name, IReadOnlySet<uint> Colors)>();
         foreach (var (target, file, layer, given) in parts)
         {
             // Several parts of one file change it one after the other.
@@ -65,7 +64,6 @@ static class RecolorCommand
             var area = given == null ? sprite.Area : Box.Parse(given);
             if (!sprite.Area.Holds(area)) throw new CliError($"box {area} is outside the {sprite.Width}x{sprite.Height} sprite {file}");
             var (text, found) = layer == null && given == null ? sprite.WithColors(map) : sprite.WithColors(map, layer, area);
-            places.AddRange(sprite.ColorsOf(layer, area).Select(l => ($"{file}#{l.Layer}", l.Colors)));
             sprites[path] = sprite.With(text, file);
             results.Add((target, found));
         }
@@ -73,8 +71,7 @@ static class RecolorCommand
         if (missing.Length > 0) throw new CliError($"{string.Join(" and ", missing)} is in none of the {(parts.All(p => p.Layer == null && p.Box == null) ? "files" : "parts")}, so nothing was changed; \"pngcli palette\" lists the colors of a file");
 
         Sprite.Replace([.. sprites.Where(s => s.Value.IsChanged).Select(s => (s.Key, s.Value.Text))]);
-        var lines = results.Select(r => $"{r.Target}: {r.Found.Length} color(s) changed" + (map.Old.Except(r.Found).ToArray() is { Length: > 0 } others ? $", without {string.Join(' ', others.Select(Grid.Hex))}" : ""));
-        return string.Join('\n', lines.Concat(map.Shading(places).DefaultIfEmpty(ColorMap.Kept)));
+        return string.Join('\n', results.Select(r => $"{r.Target}: {r.Found.Length} color(s) changed" + (map.Old.Except(r.Found).ToArray() is { Length: > 0 } others ? $", without {string.Join(' ', others.Select(Grid.Hex))}" : "")));
     }
 
     /// <summary>Changes colors in the boxes that frames of an animation show, on a copy of their sheet, and writes a copy of the animation file that shows it.</summary>
@@ -127,7 +124,7 @@ static class RecolorCommand
         var lines = new List<string> { $"{output}: {boxes.Length} box(es) of {frames.Length} frame(s) recolored", $"{newFile}: these frames show it, and the rest is as in {file}" };
         var left = animation.Find("").Except(frames).GroupBy(f => f.Chain).Select(c => $"{c.Key} ({c.Count()})").ToArray();
         if (left.Length > 0) lines.Add($"NOT GIVEN, so these still have the old colors: {string.Join(", ", left)}");
-        return string.Join('\n', lines.Concat(maps.SelectMany((m, i) => m.Shading([($"--map {i + 1}", found[i])])).DefaultIfEmpty(ColorMap.Kept)));
+        return string.Join('\n', lines);
     }
 
     static IEnumerable<char> Characters(LayerPixels pixels, Box area, Func<int, int, bool>? where = null)

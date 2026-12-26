@@ -76,8 +76,6 @@ public class FrameTests
         return WritePng(width, [.. PixelsOf(path).Chunk(width).SelectMany(r => r.Reverse())]);
     }
 
-    static string Follow(string folder, params string[] rest) => Cli.Run(["follow", In(folder, "hat.frames"), In(folder, "head.sprite#hat"), .. rest]);
-
     static string Animation(string text, string extension = ".achj") => WriteText(text, extension);
 
     // Frames of an animation
@@ -173,7 +171,7 @@ public class FrameTests
     public void ASpriteInsideAnotherOnesBoxIsPartOfIt() => Assert.Equal("sprite1 0,0,5,5", Boxes(["#####", "#....", "#....", "#...#", "#...."], "--gap", "0"));
 
     [Fact]
-    public void OnlyTheBoxIsSearched() => Assert.Equal("sprite1 2,0,2,1", Boxes(["####"], "--box", "2,0,2,1"));
+    public void OnlyTheBoxIsSearched() => Assert.Equal("sprite1 2,0,2,1", Boxes(["####."], "--box", "2,0,2,1"));
 
     [Fact]
     public void TheFoundListIsWhatCutTakes()
@@ -186,101 +184,15 @@ public class FrameTests
     [Fact]
     public void AnEmptyPictureIsRefused() => Refusal.Contains("nothing is visible in", "boxes", WritePng(1, Clear));
 
-    // follow
-
-    [Fact]
-    public void ADrawingFollowsTheArt()
-    {
-        var folder = Folder();
-        Assert.Equal("Walk/0 at 0,-2 - the frame it was drawn on\nWalk/1 at 0,-1 - sure, 100% of the art around it is the same\nWalk/2 at 0,-2 - sure, 100% of the art around it is the same; the same picture as Walk/0",
-            Follow(folder, In(folder, "anim/hero.achj#Walk")));
-        Assert.Equal("drawing head.sprite#hat on anim/hero.achj\n\nWalk/0 at 0,-2\nWalk/1 at 0,-1\nWalk/2 at 0,-2\n", File.ReadAllText(In(folder, "hat.frames")));
-    }
-
-    [Fact]
-    public void AnotherDirectionIsNotPlaced()
-    {
-        var folder = Folder();
-        var all = Follow(folder, In(folder, "anim/hero.achj#Walk"), In(folder, "anim/hero.achj#Side"));
-        Assert.Contains("\nNOT PLACED, because less than 60% of the art around it is the same as in Walk/0:\nSide/0 at ", all);
-        Assert.Contains("\nNOT GIVEN: SideFlipped (frames 0) shows some of the same boxes", all);
-
-        // Its line is there once, and counts only without the "#".
-        Follow(folder, In(folder, "anim/hero.achj#Side"), "--on", In(folder, "anim/hero.achj#Walk/0"));
-        var text = File.ReadAllText(In(folder, "hat.frames"));
-        Assert.Equal(2, text.Split("Side/0").Length);
-        Assert.Contains("\n# Side/0 at ", text);
-        Assert.DoesNotContain("Side", Cli.Run("draw", In(folder, "hat.frames"), NewPath(), "--cells"));
-        // The line can be for several frames.
-        File.WriteAllText(In(folder, "hat.frames"), text.Replace("Side/0", "Side/0-0"));
-        Follow(folder, In(folder, "anim/hero.achj#Side"), "--on", In(folder, "anim/hero.achj#Walk/0"));
-        Assert.DoesNotContain("Side/0 at", File.ReadAllText(In(folder, "hat.frames")));
-        File.WriteAllText(In(folder, "hat.frames"), text.Replace("# ", ""));
-        Assert.Contains("\nSide/0 ", Cli.Run("draw", In(folder, "hat.frames"), NewPath(), "--cells"));
-    }
-
-    [Fact]
-    public void AFrameThatIsAlmostTheSameHasToBeChecked()
-    {
-        var folder = Folder();
-        // Walk/2 loses its eyes, as a head from behind would.
-        var sheet = In(folder, "sheet.png");
-        File.Move(sheet, In(folder, "old.png"));
-        Cli.Run("place", In(folder, "old.png"), WritePng(4, W, W, W, W), sheet, "--at", "18,4");
-        Assert.Contains("Walk/2 at 0,-2 - NOT SURE, 9", Follow(folder, In(folder, "anim/hero.achj#Walk")));
-    }
-
-    [Fact]
-    public void ADifferenceFurtherFromTheDrawingCountsToo()
-    {
-        // Two heads that differ only in the row of the eyes, 4 below the drawing.
-        uint[] Row(uint left, uint right) => [.. Enumerable.Repeat(left, 8), .. Enumerable.Repeat(right, 8)];
-        var sheet = WritePng(16, [.. Row(K, K), .. Row(R, R), .. Row(W, W), .. Row(B, B), .. Row(K, W), .. Row(R, R)]);
-        Assert.Contains("\n8,0,8,6 at 0,0 - NOT SURE, 80%", Cli.Run("follow", NewPath(".frames"), WritePng(8, [.. Enumerable.Repeat(Red, 8)]), $"{sheet}:0,0,8,6", $"{sheet}:8,0,8,6", "--at", "0,0"));
-    }
-
-    [Fact]
-    public void ASmallPartAwayFromTheArtFollowsIt()
-    {
-        // A dot 5 above two marks, the second a pixel lower.
-        var pixels = new uint[16 * 10];
-        foreach (var (x, y) in new[] { (3, 6), (4, 6), (3, 7), (11, 7), (12, 7), (11, 8) }) pixels[y * 16 + x] = K;
-        var sheet = WritePng(16, pixels);
-        Assert.Contains("\n8,0,8,10 at 3,2 - sure, 100%", Cli.Run("follow", NewPath(".frames"), WritePng(1, Red), $"{sheet}:0,0,8,10", $"{sheet}:8,0,8,10", "--at", "3,1"));
-    }
-
-    [Fact]
-    public void MoreFramesAreAddedAndNothingElseChanges()
-    {
-        var folder = Folder();
-        var file = In(folder, "hat.frames");
-        Follow(folder, In(folder, "anim/hero.achj#Walk/0"), In(folder, "anim/hero.achj#Walk/1"));
-        var edited = File.ReadAllText(file).Replace("Walk/1 at 0,-1", "Walk/1   at 1,-1");
-        File.WriteAllText(file, edited);
-        Assert.Equal("Walk/1 already is on line 4, and stays as it is\nWalk/2 at 0,-2 - sure, 100% of the art around it is the same; the same picture as Walk/0", Follow(folder, In(folder, "anim/hero.achj#Walk")));
-        // The other direction gets a drawing of its own, here a box of a PNG.
-        Cli.Run("follow", file, WritePng(8, [.. Enumerable.Repeat(Red, 8)]), In(folder, "anim/hero.achj#Side"), "--at", "0,1");
-        Assert.StartsWith(edited + "Walk/2 at 0,-2\n\ndrawing ", File.ReadAllText(file));
-        Assert.EndsWith(" on anim/hero.achj\n\nSide/0 at 0,1\n", File.ReadAllText(file));
-    }
+    // .frames files
 
     [Fact]
     public void BoxesOfAPictureAreFramesToo()
     {
         var folder = Folder();
-        Follow(folder, In(folder, "sheet.png:0,0,8,8"), In(folder, "sheet.png:8,0,8,8"));
-        Assert.Equal("drawing head.sprite#hat on sheet.png\n\n0,0,8,8 at 0,-2\n8,0,8,8 at 0,-1\n", File.ReadAllText(In(folder, "hat.frames")));
+        Frames(folder, "drawing head.sprite#hat on sheet.png\n\n0,0,8,8 at 0,-2\n8,0,8,8 at 0,-1\n");
         Assert.EndsWith("\n0,0,8,8 0,0,8,8\n8,0,8,8 0,8,8,8", Cli.Run("draw", In(folder, "hat.frames"), NewPath(), "--cells"));
     }
-
-    [Fact]
-    public void WithoutAtThePlaceHasToBeKnown()
-    {
-        var folder = Folder();
-        Refusal.Contains("give --at x,y", "follow", In(folder, "hat.frames"), WritePng(1, Red), In(folder, "anim/hero.achj#Walk"));
-    }
-
-    // .frames files
 
     static string Frames(string folder, string text)
     {
@@ -297,6 +209,21 @@ public class FrameTests
     [InlineData("drawing head.sprite#hat on anim/hero.achj\nWalk/0 at 0,0\nWalk/0 at 1,0", "line 3: Walk/0 already is on line 2")]
     [InlineData("drawing head.sprite#hat on anim/hero.achj", "has no frames")]
     public void ABadFileIsRefused(string text, string message) => Refusal.Contains(message, "draw", Frames(Folder(), text), NewPath(), "--cells");
+
+    [Fact]
+    public void ALineWithANumberSignIsLeftOut() =>
+        Assert.Equal("frame corner at 0,0 of each box\nWalk/0 0,0,8,8", Cli.Run("draw", Frames(Folder(), "# mine\n" + OnHero + "Walk/0 at 0,-1\n# Walk/1 at 0,-1\n"), NewPath(), "--cells"));
+
+    [Fact]
+    public void ALayerNamedAfterAFrameCanBeADrawing()
+    {
+        var (folder, output) = (Folder(), NewPath());
+        File.WriteAllText(In(folder, "poses.sprite"), "size 8,8\ncolors:\nA 123456\n\nlayer Walk/0 at 0,0\nA\n\nlayer Walk/1 at 3,2\nA\n");
+        Assert.Contains("123456", Cli.Run("pixels", In(folder, "poses.sprite#Walk/1")));
+        // The spaces line up the places of a longer list.
+        Cli.Run("draw", Frames(folder, "drawing poses.sprite#Walk/1 on anim/hero.achj\nWalk/1   at 0,0\n"), output, "--cells");
+        Assert.Equal(2 * 8 + 3, Assert.Single(PixelsOf(output).Index(), p => p.Item == 0x123456FF).Index);
+    }
 
     [Fact]
     public void DrawingAddsItToTheFramesOnTheSheet()
@@ -505,13 +432,11 @@ public class FrameTests
         const string text = "drawing hat.sprite on a.achj\nA/0 at 3,-2\n";
         var (report, _, _) = IntoSheet(folder, text);
         var lines = report.Split('\n');
-        Assert.Equal("WITHOUT THE DRAWING: Mirrored (frames 0) shows the same boxes as A did and stays as it was. To add it, run this, then draw again:", lines[1]);
+        Assert.Equal($"WITHOUT THE DRAWING: Mirrored (frames 0) shows the same boxes as A did and stays as it was. To add it, write a line for that frame below the drawing in {In(folder, "hat.frames").Replace('\\', '/')}, then draw again", lines[1]);
         Assert.DoesNotContain("Else", report);
-        Cli.Run([.. System.Text.RegularExpressions.Regex.Matches(lines[2], "\"[^\"]*\"|[^ ]+").Skip(1).Select(a => a.Value.Trim('"'))]);
-        Assert.Equal(text + "Mirrored/0 at 3,-2\n", File.ReadAllText(In(folder, "hat.frames")));
 
         // Both show one new box.
-        var (again, ops, _) = IntoSheet(folder, File.ReadAllText(In(folder, "hat.frames")));
+        var (again, ops, _) = IntoSheet(folder, text + "Mirrored/0 at 3,-2\n");
         Assert.DoesNotContain("WITHOUT", again);
         Assert.Equal(["\"16,0,6,6\"}", "\"16,0,6,6\"}"], ops.Where(o => o.Contains("region")).Select(o => o[(o.LastIndexOf(':') + 1)..]));
         Assert.Contains("\"frame\":\"Mirrored/0\",\"x\":-1,\"y\":1", ops[5]);
@@ -594,15 +519,12 @@ public class FrameTests
     public void PartOfADrawingGoesBehindAndPartInFront(string how)
     {
         var folder = Packed();
-        // The frame is 2 further right in the sprite, which is found from its layer.
-        Assert.StartsWith("A/0 at -2,0 - the frame it was drawn on\n", Cli.Run("follow", In(folder, "p.frames"), In(folder, "pack.sprite"), In(folder, "a.achj#A"), "--around", "base"));
-        Assert.Equal("drawing pack.sprite around base on a.achj\n\nA/0 at -2,0\n", File.ReadAllText(In(folder, "p.frames")));
+        // The frame is 2 further right in the sprite.
+        File.WriteAllText(In(folder, "p.frames"), "drawing pack.sprite around base on a.achj\n\nA/0 at -2,0\n");
         // Drawing it gives the sprite as it is.
         var output = In(folder, "new.png");
-        var text = Cli.Run([.. (string[])["draw", In(folder, "p.frames"), output, how], .. how == "--ops" ? [In(folder, "o.json")] : Array.Empty<string>()]);
+        Cli.Run([.. (string[])["draw", In(folder, "p.frames"), output, how], .. how == "--ops" ? [In(folder, "o.json")] : Array.Empty<string>()]);
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "pack.sprite"), output + (how == "--ops" ? ":16,0,6,4" : "")));
-        if (how == "--ops") Assert.Contains("a.achj#B --on", text.Replace('\\', '/').Replace("\"", ""));
-        if (how == "--ops") Assert.Contains("#A/0 --around base\n", text.Replace("\"", ""));
     }
 
     [Fact]
@@ -620,8 +542,7 @@ public class FrameTests
     {
         var folder = Packed();
         var (cape, output) = (WritePng(5, [.. Enumerable.Repeat(B, 10)]), NewPath());
-        Cli.Run("follow", In(folder, "c.frames"), cape, In(folder, "a.achj#A"), "--behind", "--at", "0,0");
-        Assert.Contains(" behind on a.achj\n", File.ReadAllText(In(folder, "c.frames")));
+        File.WriteAllText(In(folder, "c.frames"), $"drawing {cape} behind on a.achj\n\nA/0 at 0,0\n");
         Cli.Run("draw", In(folder, "c.frames"), output, "--cells");
         // Only the column next to the frame shows.
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "sheet.png:0,0,4,4"), output + ":0,0,4,4"));
@@ -637,36 +558,9 @@ public class FrameTests
     public void AroundNeedsTheCharacterAsALayer()
     {
         var folder = Packed();
-        Refusal.Contains("there is no layer \"body\"", "follow", In(folder, "p.frames"), In(folder, "pack.sprite"), In(folder, "a.achj#A"), "--around", "body");
-        Refusal.Contains("needs a .sprite", "follow", In(folder, "p.frames"), WritePng(1, B), In(folder, "a.achj#A"), "--around", "base");
-        Refusal.Contains("not both", "follow", In(folder, "p.frames"), In(folder, "pack.sprite"), In(folder, "a.achj#A"), "--around", "base", "--behind");
+        Refusal.Contains("there is no layer \"body\"", "draw", Frames(folder, "drawing pack.sprite around body on a.achj\nA/0 at 0,0"), NewPath(), "--cells");
+        Refusal.Contains("needs a .sprite", "draw", Frames(folder, "drawing sheet.png around base on a.achj\nA/0 at 0,0"), NewPath(), "--cells");
     }
-
-    // Tracking
-
-    /// <summary>Two 8x8 frames next to each other: a hat that goes 1 down, and an arm, next to where the drawing is, that swings 2 to the right.</summary>
-    static string Swinging() => WritePng(16, [.. new[] {
-        "..RRRR..........", "..RBBR....RRRR..", "..........RBBR..", ".KW.............", ".KW........KW...", ".KW........KW...", "...........KW...", "................",
-    }.SelectMany(r => r).Select(c => c switch { 'K' => K, 'R' => R, 'B' => B, 'W' => W, _ => Clear })]);
-
-    [Fact]
-    public void ATrackedPartDecidesWhereTheDrawingGoes()
-    {
-        var sheet = Swinging();
-        string[] frames = [$"{sheet}:0,0,8,8", $"{sheet}:8,0,8,8"];
-        string Run(params string[] options) => Cli.Run(["follow", NewPath(".frames"), WritePng(1, Red, Red), .. frames, "--at", "0,3", .. options]).Split('\n')[1];
-        Assert.DoesNotContain("at 0,4", Run());
-        Assert.Equal("8,0,8,8 at 0,4 - sure, 100% of the tracked art is the same", Run("--track", "2,0,4,2"));
-        // Half of what is in the box went with the arm, and half with the hat.
-        Assert.Matches("NOT PLACED|NOT SURE, [0-9]+% of the tracked art is the same, and [0-9]+% at -?[0-9]+,-?[0-9]+", string.Join('\n', Run("--track", "1,0,5,6")));
-    }
-
-    [Theory]
-    [InlineData("8,0,8,8", "10,1,4,2", "makes that place on the sheet 2,1,4,2")]
-    [InlineData("0,0,8,8", "6,4,4,2", "is outside the 8x8 frame")]
-    [InlineData("0,0,8,8", "5,4,2,2", "nothing is visible in --track 5,4,2,2")]
-    public void TrackRefusals(string on, string track, string message) =>
-        Refusal.Contains(message, "follow", NewPath(".frames"), WritePng(1, Red), $"{Swinging()}:{on}", "--at", "0,3", "--track", track);
 
     [Fact]
     public void NewBoxesLeaveTheOldFramesAlone()
@@ -676,14 +570,6 @@ public class FrameTests
         Assert.StartsWith("A/0 0,0,4,4 -> 16,0,4,4, offset 0,0\n", report);
         Assert.Equal(2, ops.Length);
         Assert.Equal("{\"different\":0,\"bounds\":null}", Cli.Run("diff", In(folder, "sheet.png:0,0,16,32"), sheet + ":0,0,16,32"));
-    }
-
-    [Fact]
-    public void FollowNamesTheSameBox()
-    {
-        var folder = Roomy($"{Chain("A")}, {Chain("B")}, {Chain("C")}");
-        var all = Cli.Run("follow", In(folder, "hat.frames"), In(folder, "hat.sprite"), In(folder, "a.achj#A"), In(folder, "a.achj#B"), "--at", "0,0");
-        Assert.EndsWith("B/0 at 0,0 - sure, 100% of the art around it is the same; the same box as A/0\nNOT GIVEN: C (frames 0) shows some of the same boxes; add --mirrored to include it", all);
     }
 
     // A drawing for each pose
@@ -761,19 +647,6 @@ public class FrameTests
         Assert.Contains("WalkLeft (frames 0) shows the same boxes as WalkRight", report);
     }
 
-    [Fact]
-    public void MirroredAddsTheChainsWithTheSameBoxesInTheSameOrder()
-    {
-        var folder = Poses();
-        string Follow(string layer, params string[] options) => Cli.Run(["follow", In(folder, "c.frames"), In(folder, $"cape.sprite#{layer}"), In(folder, "a.achj#WalkRight/0"), .. options]);
-        Assert.EndsWith("\nNOT GIVEN: Stand (frames 0) shows some of the same boxes\nNOT GIVEN: WalkLeft (frames 0) shows some of the same boxes; add --mirrored to include it", Follow("zero"));
-        Assert.Equal("WalkLeft/0 at 0,0 - sure, 100% of the art around it is the same; the same box as WalkRight/0\nNOT GIVEN: Stand (frames 0) shows some of the same boxes",
-            Follow("zero", "--mirrored"));
-        // Another drawing on the same frame gets lines of its own.
-        Assert.StartsWith("WalkRight/0 at 0,1 - the frame it was drawn on", Follow("clasp", "--at", "0,1"));
-        Assert.Equal("drawing cape.sprite#zero on a.achj\n\nWalkRight/0 at 0,0\nWalkLeft/0 at 0,0\n\ndrawing cape.sprite#clasp on a.achj\n\nWalkRight/0 at 0,1\n", File.ReadAllText(In(folder, "c.frames")));
-    }
-
     // Contact sheet
 
     [Fact]
@@ -795,7 +668,7 @@ public class FrameTests
     {
         var folder = Roomy(Chain("A"));
         foreach (var name in new[] { "walk0", "walk1" }) Cli.Run("sprite", In(folder, "sheet.png"), In(folder, name + ".sprite"), "--box", "0,0,4,4");
-        Assert.Contains("walk0 at 1,-1 - the frame it was drawn on\nwalk1 at 1,-1 - sure", Cli.Run("follow", In(folder, "h.frames"), In(folder, "hat.sprite"), In(folder, "walk0.sprite"), In(folder, "walk1.sprite"), "--at", "1,-1"));
+        File.WriteAllText(In(folder, "h.frames"), "drawing hat.sprite on walk0.sprite\n0,0,4,4 at 1,-1\n\ndrawing hat.sprite on walk1.sprite\n0,0,4,4 at 1,-1\n");
         Assert.Contains("\nwalk0 0,0,4,5\nwalk1 ", Cli.Run("draw", In(folder, "h.frames"), NewPath(), "--cells"));
     }
 

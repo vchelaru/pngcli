@@ -6,7 +6,6 @@ namespace PngCli.Tests;
 /// <summary>Working on a frame the way the game shows it, and points that drawings go to.</summary>
 public class GameViewTests
 {
-    const string Same = "{\"different\":0,\"bounds\":null}";
     const uint A = 0xFF0000FF, B = 0x00FF00FF, C = 0x0000FFFF, D = 0xFFFF00FF, Clear = 0;
 
     static string In(string folder, string name) => $"{folder}/{name}";
@@ -158,7 +157,7 @@ public class GameViewTests
         Assert.Equal([C, B, A, A, Clear, D], PixelsOf(output));
     }
 
-    // follow
+    // Points
 
     /// <summary>An 8x8 body with a mark on its right side, in frames where it goes down and up, and then the same mirrored by the game.</summary>
     static string Body()
@@ -174,38 +173,6 @@ public class GameViewTests
         File.WriteAllText(In(folder, "arrow.sprite"), "size 2,1\ncolors:\nX 101010\nY F0F0F0\nlayer arrow at 0,0\nXY\n");
         return folder;
     }
-
-    [Fact]
-    public void FollowCountsTheWayTheGameShowsIt()
-    {
-        var folder = Body();
-        var (file, left) = (In(folder, "a.frames"), In(folder, "b.achj#Left"));
-        // On the sheet the mark is at 6,3, so the game shows it at 1,3.
-        Assert.StartsWith("Left/0 at 0,3 in-game - the frame it was drawn on\nLeft/1 at 0,4 in-game - ", Cli.Run("follow", file, In(folder, "arrow.sprite"), left, "--at", "0,3", "--in-game"));
-        Assert.Equal("drawing arrow.sprite in-game on b.achj\n\nLeft/0 at 0,3\nLeft/1 at 0,4\n", File.ReadAllText(file));
-        // The place it knows is the one in the file.
-        Assert.StartsWith("Left/1 already is on line 4", Cli.Run("follow", file, In(folder, "arrow.sprite"), left, "--in-game"));
-        Refusal.Contains("--mirrored is for a drawing that is mirrored along", "follow", file, In(folder, "arrow.sprite"), left, "--mirrored", "--in-game");
-        Cli.Run("draw", file, In(folder, "new.png"));
-        Assert.Equal([0xF0F0F0FF, 0x101010FF], PixelsOf(In(folder, "new.png"))[(3 * 16 + 6)..(3 * 16 + 8)]);
-    }
-
-    [Fact]
-    public void ArtThatMovesRightOnTheSheetMovesLeftInAMirroredGameFrame()
-    {
-        var folder = Body();
-        var pixels = PixelsOf(In(folder, "body.png"));
-        for (var y = 0; y < 8; y++)
-            for (var x = 0; x < 8; x++) pixels[y * 16 + 8 + x] = x == 0 ? Clear : PixelsOf(In(folder, "body.png"))[y * 16 + x - 1];
-        File.Copy(WritePng(16, pixels), In(folder, "body.png"), overwrite: true);
-        // The body reaches to 6, so nothing of it is lost.
-        Assert.Contains("\nLeft/1 at 1,3 in-game - sure", Cli.Run("follow", In(folder, "a.frames"), In(folder, "arrow.sprite"), In(folder, "b.achj#Left"), "--at", "2,3", "--track", "0,0,8,8", "--in-game"));
-        // The same from the place that a file has for the first one.
-        File.WriteAllText(In(folder, "b.frames"), "drawing arrow.sprite in-game on b.achj\nLeft/0 at 2,3\n");
-        Assert.StartsWith("Left/1 at 1,3 in-game - sure", Cli.Run("follow", In(folder, "b.frames"), In(folder, "arrow.sprite"), In(folder, "b.achj#Left"), "--track", "0,0,8,8", "--in-game"));
-    }
-
-    // Points
 
     const string Points = "point hand in-game on b.achj\n\nLeft/0 at 1,3\nLeft/1 at 1,4\nRight/0 at 6,3\nRight/1 at 6,4\n\n";
 
@@ -254,22 +221,6 @@ public class GameViewTests
     }
 
     [Fact]
-    public void FollowWritesPoints()
-    {
-        var folder = Body();
-        var file = In(folder, "points.frames");
-        Assert.StartsWith("Right/0 at 6,3 - the frame it was drawn on\nRight/1 at 6,4 - ", Cli.Run("follow", file, "point hand", In(folder, "b.achj#Right"), "--at", "6,3", "--track", "0,0,8,8"));
-        Assert.Equal("point hand on b.achj\n\nRight/0 at 6,3\nRight/1 at 6,4\n", File.ReadAllText(file));
-        // Later frames start from the place in the file.
-        Cli.Run("follow", file, "point hand", In(folder, "b.achj#Left"), "--on", In(folder, "b.achj#Right/0"), "--track", "0,0,8,8");
-        Assert.EndsWith("Left/0 at 6,3\nLeft/1 at 6,4\n", File.ReadAllText(file));
-        Refusal.Contains("add --in-game", "follow", WriteText("point hand in-game on " + In(folder, "b.achj") + "\nRight/0 at 6,3\n", ".frames"), "point hand", In(folder, "b.achj#Right/1"), "--at", "6,3");
-        Refusal.Contains("give --at x,y, where the point neck is", "follow", file, "point neck", In(folder, "b.achj#Right"));
-        Refusal.Contains("a point is only a place", "follow", file, "point neck", In(folder, "b.achj#Right"), "--at", "1,1", "--behind");
-        Refusal.Contains("the name of a point is one word", "follow", file, "point left hand", In(folder, "b.achj#Right"), "--at", "1,1");
-    }
-
-    [Fact]
     public void PointsAloneCanBeSeenButNotDrawn()
     {
         var folder = Body();
@@ -295,21 +246,5 @@ public class GameViewTests
         var folder = Body();
         File.WriteAllText(In(folder, "p.frames"), text + "\n");
         Refusal.Contains(message, "draw", In(folder, "p.frames"), NewPath());
-    }
-
-    [Fact]
-    public void APointThatIsNotFoundIsLeftOutOnce()
-    {
-        var folder = Body();
-        var file = In(folder, "points.frames");
-        File.Copy(WritePng(8, [.. Enumerable.Range(0, 64).Select(i => i % 3 == 0 ? 0x404040FF : 0x808080FFu)]), In(folder, "odd.png"));
-        File.WriteAllText(In(folder, "o.achj"), "{ \"coordinateType\": \"Pixel\", \"animationChains\": [{ \"name\": \"Odd\", \"frames\": [{ \"textureName\": \"odd.png\", \"rightCoordinate\": 8, \"bottomCoordinate\": 8 }] }] }");
-        string[] args = ["follow", file, "point hand", In(folder, "b.achj#Right"), In(folder, "o.achj"), "--track", "0,0,8,8"];
-        Assert.Contains("NOT PLACED", Cli.Run([.. args, "--at", "6,3"]));
-        var text = File.ReadAllText(file);
-        Assert.Contains("point hand on o.achj\n\n# Odd/0 at ", text);
-        // Its line is there once, and counts only without the "#".
-        Cli.Run([.. args, "--on", In(folder, "b.achj#Right/0")]);
-        Assert.Equal(text, File.ReadAllText(file));
     }
 }

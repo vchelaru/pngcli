@@ -17,15 +17,12 @@ static class Cli
         ["flip"] = FlipCommand.Run,
         ["mirror"] = MirrorCommand.Run,
         ["move"] = MoveCommand.Run,
-        ["grow"] = GrowCommand.Run,
         ["resize"] = ResizeCommand.Run,
         ["boxes"] = BoxesCommand.Run,
         ["cut"] = CutCommand.Run,
         ["palette"] = PaletteCommand.Run,
         ["measure"] = MeasureCommand.Run,
         ["recolors"] = RecolorsCommand.Run,
-        ["follow"] = FollowCommand.Run,
-        ["repaint"] = RepaintCommand.Run,
         ["place"] = PlaceCommand.Run,
         ["diff"] = DiffCommand.Run,
         ["preview"] = PreviewCommand.Run,
@@ -43,7 +40,7 @@ static class Cli
         if (!Commands.TryGetValue(name, out var run)) throw new CliError((name switch
         {
             "sheet" => "sheet is a file type and not a command: \"pngcli cut\" makes a .sheet from a PNG, and \"pngcli draw\" a PNG from a .sheet",
-            "frames" => "frames is a file type and not a command: \"pngcli follow\" makes a .frames file, and \"pngcli draw\" a PNG from it",
+            "frames" => "frames is a file type and not a command: write one as \"pngcli draw --help\" says, and \"pngcli draw\" makes a PNG from it",
             _ => $"unknown command: {name}",
         }) + "\nRun \"pngcli --help\" for the command list.");
         if (command == "help" || args.Contains("--help") || args.Contains("-h")) return Help.For(Help.Find(name)!);

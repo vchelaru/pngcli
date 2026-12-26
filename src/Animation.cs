@@ -143,10 +143,6 @@ class Animation
         return found;
     }
 
-    /// <summary>The other chains with the same boxes in the same order.</summary>
-    public IEnumerable<string> Mirrored(string chain) => chains.Find(c => c.Name == chain).Frames is { } frames
-        ? chains.Where(c => c.Name != chain && c.Frames.Select(f => (f.Image, f.Box)).SequenceEqual(frames.Select(f => (f.Image, f.Box)))).Select(c => c.Name) : [];
-
     /// <summary>The frames that "Walk*/0,2-3" names, as aecli reads it: the chain, and the first and last number of each part. "*" is every number. Null for anything else.</summary>
     static (string Chain, (int First, int Last)[] Numbers)? Selector(string name)
     {
@@ -157,10 +153,6 @@ class Animation
             .Select(p => p is [var first] ? (first, first) : p is [var from, var to] && from <= to ? (from, to) : (-1, -1)).ToArray();
         return parts.Any(p => p.Item1 < 0) ? null : (chain, parts);
     }
-
-    /// <summary>Whether a name that Find takes is for this frame, such as "Walk*/0-1" for "WalkDown/1".</summary>
-    public static bool IsFor(string name, string frame) => name == frame || (Selector(name) is var (chain, numbers) && Selector(frame) is var (own, number)
-        && FileSystemName.MatchesSimpleExpression(chain, own) && numbers.Any(n => n.First <= number[0].First && number[0].First <= n.Last));
 
     /// <param name="name">A chain, whose name can have "*" in it, then maybe "/" and the numbers of its frames, as in Selector. Empty for every frame.</param>
     public AnimationFrame[] Find(string name)

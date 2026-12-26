@@ -1,6 +1,6 @@
 namespace PngCli;
 
-/// <summary>The text file that "boxes" suggests and "cut" takes: the background colors, a line for each sprite, and notes.</summary>
+/// <summary>The text file that "boxes" prints and "cut" takes: the background colors, a line for each sprite, and notes.</summary>
 class BoxList
 {
     /// <summary>Starts a line that is not a sprite.</summary>

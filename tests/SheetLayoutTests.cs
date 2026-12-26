@@ -3,7 +3,7 @@ using static PngCli.Tests.TestFiles;
 
 namespace PngCli.Tests;
 
-/// <summary>Sheets laid out for people: a solid background, cells of another color, and things that are no sprites.</summary>
+/// <summary>Sheets laid out for people, with a solid background and cells of another color.</summary>
 public class SheetLayoutTests
 {
     // One letter for a color, so that a whole sheet can be read in the test.
@@ -41,39 +41,7 @@ public class SheetLayoutTests
         "gggggggg",
         "gkrggkgg",
         "grkggrgg",
-        "gggggggg")));
-
-    [Fact]
-    public void TheCellsHaveTheirOwnBackgroundAndKeepTheirSize() =>
-        Assert.Equal("empty 207040 30A0B0\nsprite1 2,2,8,8\nsprite2 12,2,8,8\nsprite3 22,2,8,8", Boxes(Png(ThreeCells())));
-
-    [Fact]
-    public void ABlockWithAThinOutlineIsNotACell()
-    {
-        var sheet = Ground(40, 12);
-        for (var i = 0; i < 3; i++) Put(sheet, 2 + 10 * i, 2, "kkkkkk", "krrrrk", "krwwrk", "krwwrk", "krrrrk", "kkkkkk");
-        Assert.Equal("empty 207040\nsprite1 2,2,6,6\nsprite2 12,2,6,6\nsprite3 22,2,6,6", Boxes(Png(sheet)));
-    }
-
-    [Fact]
-    public void AColorThatIsAlsoInsideArtIsOnlyMentioned()
-    {
-        var sheet = ThreeCells();
-        // A quarter of the color is where the background can't reach it.
-        Put(sheet, 2, 14, "kkkkkkkkkkk", "kccccccccck", "kccccccccck", "kccccccccck", "kccccccccck", "kccccccccck", "kkkkkkkkkkk");
-        var found = Boxes(Png(sheet));
-        Assert.StartsWith("empty 207040\n", found);
-        Assert.Contains("note: sprites may have cells with a background of 30A0B0; look, and if so add --empty 207040,30A0B0", found);
-    }
-
-    [Fact]
-    public void MagentaIsABackgroundEvenInsideArt()
-    {
-        var sheet = ThreeCells();
-        foreach (var row in sheet) for (var x = 0; x < row.Length; x++) if (row[x] == 'c') row[x] = 'm';
-        Put(sheet, 2, 14, "kkkkkkkkkkk", "kmmmmmmmmmk", "kmmmmmmmmmk", "kmmmmmmmmmk", "kmmmmmmmmmk", "kmmmmmmmmmk", "kkkkkkkkkkk");
-        Assert.StartsWith("empty 207040 FF00FF\n", Boxes(Png(sheet)));
-    }
+        "gggggggg"), "--empty", "207040"));
 
     [Fact]
     public void GivenColorsReplaceTheOnesFound()
@@ -87,50 +55,13 @@ public class SheetLayoutTests
     public void ATransparentSheetHasNoOtherBackground() => Assert.Equal("sprite1 0,0,4,2\nsprite2 5,0,1,2", Boxes(Png("gggg.g", "gkkg.g")));
 
     [Fact]
-    public void APictureOfOneColorIsNotAllBackground() => Assert.Equal("sprite1 0,0,3,2", Boxes(Png("rrr", "rrr")));
-
-    [Fact]
-    public void TheCellColorOfATransparentSheetIsOnlyMentioned()
+    public void APictureWithoutTransparentPixelsNeedsABackgroundOrAGrid()
     {
-        var sheet = ThreeCells();
-        foreach (var row in sheet) for (var x = 0; x < row.Length; x++) if (row[x] == 'g') row[x] = '.';
-        var found = Boxes(Png(sheet));
-        Assert.StartsWith("sprite1 2,2,8,8\n", found);
-        Assert.EndsWith("a background of 30A0B0; look, and if so add --empty 30A0B0", found);
-    }
-
-    // What is no sprite
-
-    [Fact]
-    public void ALabelIsListedAsText()
-    {
-        var sheet = ThreeCells();
-        for (var i = 0; i < 6; i++) Put(sheet, 2 + 4 * i, 14, "www", "gwg", "gwg", "gwg", "www");
-        Assert.EndsWith("sprite3 22,2,8,8\nnote: text 2,14,23,5", Boxes(Png(sheet)));
-    }
-
-    [Fact]
-    public void AStripOfPlainBlocksIsAPalette()
-    {
-        var sheet = ThreeCells();
-        Put(sheet, 2, 14, [.. Enumerable.Repeat("wwwkkkrrrbbb", 3)]);
-        Assert.EndsWith("sprite3 22,2,8,8\nnote: palette 2,14,12,3", Boxes(Png(sheet)));
-    }
-
-    [Fact]
-    public void ABannerAcrossTheSheetIsAFrame()
-    {
-        var sheet = ThreeCells();
-        Put(sheet, 0, 14, new string('k', 40), new string('b', 40), new string('k', 40));
-        Assert.EndsWith("sprite3 22,2,8,8\nnote: frame 0,14,40,3", Boxes(Png(sheet)));
-    }
-
-    [Fact]
-    public void ACellWithNothingInItIsListed()
-    {
-        var sheet = ThreeCells();
-        Put(sheet, 2, 14, BlankCell);
-        Assert.EndsWith("sprite3 22,2,8,8\nnote: empty-cell 2,14,8,8", Boxes(Png(sheet)));
+        var sheet = Png("ggg", "grg");
+        Refusal.Contains("has no transparent pixels, so all of it is one group; name its background colors with --empty", "boxes", sheet);
+        Refusal.Contains("name its background colors", "boxes", sheet, "--box", "0,0,1,1");
+        Assert.Equal("sprite1 0,0,3,2", Boxes(sheet, "--empty", "none"));
+        Assert.Equal("sprite1 0,0,3,2", Boxes(sheet, "--grid", "3,2"));
     }
 
     // Cells that touch
@@ -145,15 +76,8 @@ public class SheetLayoutTests
     }
 
     [Fact]
-    public void CellsThatTouchAreSuspected()
-    {
-        var found = Boxes(TouchingCells());
-        Assert.Contains("\nsprite4 2,14,24,8\n", found);
-        Assert.EndsWith("note: 1 cells are as big as several 8x8 ones in a row: sprite4. If they hold several sprites, add --grid 8,8", found);
-    }
-
-    [Fact]
-    public void AGridSplitsThemAndLeavesOutTheOnesWithoutArt() => Assert.EndsWith("\nsprite3 22,2,8,8\nsprite4 2,14,8,8\nsprite5 18,14,8,8", Boxes(TouchingCells(), "--grid", "8,8"));
+    public void AGridSplitsThemAndLeavesOutTheOnesWithoutArt() =>
+        Assert.Equal("empty 207040 30A0B0\nsprite1 4,4,3,3\nsprite2 14,4,3,3\nsprite3 24,4,3,3\nsprite4 2,14,8,8\nsprite5 18,14,8,8", Boxes(TouchingCells(), "--empty", "207040,30A0B0", "--grid", "8,8:2,14,24,8"));
 
     [Fact]
     public void AGridOnASheetWithoutCells() => Assert.Equal("sprite1 0,0,2,2\nsprite2 4,0,2,2", Boxes(Png("rr..b.", "rr...b"), "--grid", "2,2"));
@@ -163,20 +87,24 @@ public class SheetLayoutTests
     public void AWrongGrid(string size) => Refusal.Contains("--grid needs the width and height of a cell", "boxes", Png("r"), "--grid", size);
 
     [Fact]
-    public void ThePictureShowsWhatWasFoundAndWhatWasLeftOut()
+    public void ThePictureShowsTheSpritesInBlueAndTheBoxesOfNotesInRed()
     {
-        var sheet = ThreeCells();
-        Put(sheet, 2, 14, [.. Enumerable.Repeat("wwwkkkrrrbbb", 3)]);
-        var look = NewPath();
-        Boxes(Png(sheet), "--out", look);
+        var sheet = Png(ThreeCells());
+        var (look, marked) = (NewPath(), NewPath());
+        var list = Boxes(sheet, "--empty", "207040", "--out", look);
         var pixels = PixelsOf(look);
         // 4 times as big, with the lines just outside the boxes.
         Assert.Equal(160 * 120, pixels.Length);
         Assert.Equal(0x005AFFFFu, pixels[7 * 160 + 20]);
-        Assert.Equal(0xFF0000FFu, pixels[55 * 160 + 20]);
+        Cli.Run("cut", sheet, WriteText(list + "\nnote: palette 2,14,12,3"), NewSheet(), "--marked", marked);
+        Assert.Equal(0x005AFFFFu, PixelsOf(marked)[7 * 160 + 20]);
+        Assert.Equal(0xFF0000FFu, PixelsOf(marked)[55 * 160 + 20]);
     }
 
     // Taking it apart
+
+    /// <summary>The list for three cells and a label below them, as someone wrote it.</summary>
+    const string ListWithLabel = "empty 207040 30A0B0\na 2,2,8,8\nb 12,2,8,8\nc 22,2,8,8\nnote: text 2,14,23,5";
 
     [Fact]
     public void TheListCutsASheetThatIsTheSameInsideTheBoxes()
@@ -184,7 +112,7 @@ public class SheetLayoutTests
         var drawn = ThreeCells();
         for (var i = 0; i < 6; i++) Put(drawn, 2 + 4 * i, 14, "www", "gwg", "gwg", "gwg", "www");
         var (sheet, all, again) = (Png(drawn), NewSheet(), NewPath());
-        Assert.Contains("\"placed\":3,\"sprites\":3,\"pngs\":0,\"outsidePixels\":54,", Cli.Run("cut", sheet, WriteText(Boxes(sheet)), all));
+        Assert.Contains("\"placed\":3,\"sprites\":3,\"pngs\":0,\"outsidePixels\":54,", Cli.Run("cut", sheet, WriteText(ListWithLabel), all));
         Cli.Run("draw", all, again);
         Assert.Contains("\"different\":0,", Cli.Run("diff", sheet, again, "--empty", "207040,30A0B0", "--ignore", "2,14,23,5"));
         Assert.Contains("\"different\":54,", Cli.Run("diff", sheet, again, "--empty", "207040,30A0B0"));
@@ -281,77 +209,9 @@ public class SheetLayoutTests
         Refusal.Contains("no .sprite or .png files in", "palette", Directory.CreateDirectory(NewPath("")).FullName);
     }
 
-    // Swatches
-
-    [Fact]
-    public void PlainBlocksBesideEachOtherAreAPaletteButOneAloneIsASprite()
-    {
-        var sheet = Ground(40, 20);
-        foreach (var (x, color) in new[] { (2, 'r'), (8, 'b'), (14, 'k'), (30, 'o') }) Put(sheet, x, 2, [.. Enumerable.Repeat(new string(color, 4), 4)]);
-        Assert.Equal("empty 207040\nsprite1 30,2,4,4\nnote: palette 2,2,16,4", Boxes(Png(sheet)));
-    }
-
-    // Suggested grids
-
-    // Tiles whose ground goes on in some places and changes in others, as in most tile sets.
-    static char[][] Tiles()
-    {
-        var sheet = Ground(48, 48, '.');
-        var random = new Random(3);
-        for (var y = 0; y < 48; y += 8)
-            for (var x = 0; x < 48; x += 8)
-            {
-                var color = "rbkow"[random.Next(5)];
-                Put(sheet, x, y, [.. Enumerable.Repeat(new string(color, 8), 8)]);
-                sheet[y + 3][x + 4] = 'w';
-                sheet[y + 4][x + 5] = 'k';
-            }
-        return sheet;
-    }
-
-    [Fact]
-    public void TilesAreSuggestedAsAGridWithTheCommandThatSplitsThem()
-    {
-        var sheet = Png(Tiles());
-        var found = Boxes(sheet);
-        Assert.StartsWith("sprite1 0,0,48,48\n", found);
-        Assert.Contains("note: sprite1: 0,0,48,48 looks like 8x8 cells\n", found);
-        Assert.Contains(" --grid 8,8:0,0,48,48", found);
-        var split = Boxes(sheet, "--grid", "8,8:0,0,48,48");
-        Assert.Contains("\nsprite36 40,40,8,8", split);
-        Assert.DoesNotContain("looks like", split);
-    }
+    // Grids for a part
 
     static readonly string[] Head = ["..kkkk..", ".krrrrk.", "krwrrwrk", "krrrrrrk", ".krrrrk.", ".krrrrk.", "..kkkk.."];
-
-    [Fact]
-    public void SpritesInARowThatTouchAreSuggestedAsAGrid()
-    {
-        var sheet = Ground(40, 12, '.');
-        for (var i = 0; i < 4; i++) Put(sheet, 8 * i, 2, Head);
-        Assert.Contains("sprite1: 0,2,32,7 looks like 8x7 cells", Boxes(Png(sheet)));
-    }
-
-    [Fact]
-    public void OneDrawingIsNoGrid()
-    {
-        var sheet = Ground(20, 12, '.');
-        Put(sheet, 2, 2, Head);
-        Assert.DoesNotContain("looks like", Boxes(Png(sheet)));
-        // The hole makes both halves alike, but it is one ring.
-        Put(sheet, 2, 2, "kkkkkkkkkkkkkkkk", "kk............kk", "kk............kk", "kk............kk", "kk............kk", "kk............kk", "kkkkkkkkkkkkkkkk");
-        Assert.DoesNotContain("looks like", Boxes(Png(sheet)));
-    }
-
-    [Fact]
-    public void AFrameWithAPatternIsNoGrid()
-    {
-        var sheet = Ground(66, 66, '.');
-        for (var y = 1; y < 65; y++)
-            for (var x = 1; x < 65; x++)
-                if (x < 5 || y < 5 || x >= 61 || y >= 61) sheet[y][x] = ((x - 1) / 8 + (y - 1) / 8) % 2 == 0 ? 'r' : 'k';
-        Assert.Equal("sprite1 1,1,64,64", Boxes(Png(sheet)));
-    }
 
     [Fact]
     public void AGridForAPartLeavesTheRestAsItIs()
@@ -359,9 +219,9 @@ public class SheetLayoutTests
         var sheet = Ground(30, 20, '.');
         Put(sheet, 0, 0, Head);
         Put(sheet, 8, 0, Head);
-        // Reaches into the part from below, and touches nothing.
+        // Reaches into the part from below, and is split at its edge.
         Put(sheet, 18, 5, "rr", "rr", "rr", "rr", "rr");
-        Assert.Equal("sprite1 0,0,8,8\nsprite2 8,0,8,8\nsprite3 18,5,2,5", Boxes(Png(sheet), "--grid", "8,8:0,0,24,8"));
+        Assert.Equal("sprite1 0,0,8,8\nsprite2 8,0,8,8\nsprite3 16,0,8,8\nsprite4 18,8,2,2", Boxes(Png(sheet), "--grid", "8,8:0,0,24,8"));
     }
 
     [Theory]
@@ -369,27 +229,6 @@ public class SheetLayoutTests
     [InlineData("only one --grid can be for the whole picture", "2,2", "1,1")]
     [InlineData("is outside the 4x2 image", "2,2:0,0,6,2", "2,2")]
     public void WrongGridsForParts(string message, string first, string second) => Refusal.Contains(message, "boxes", Png("rrrr", "rrrr"), "--grid", first, "--grid", second);
-
-    // Sprites that fell apart
-
-    [Fact]
-    public void TwoPartsAsHighAsTheirNeighborsAreMaybeOne()
-    {
-        string[] whole = ["rrrr", "rrrr", "rrrr", "rrrr", "rrrr", "rrrr", "rrrr", "rrrr"];
-        var sheet = Ground(40, 12, '.');
-        foreach (var x in new[] { 8, 15 }) Put(sheet, x, 1, whole);
-        Assert.DoesNotContain("may be one", Boxes(Png(sheet)));
-        Put(sheet, 15, 5, "....");
-        var found = Boxes(Png(sheet));
-        Assert.DoesNotContain("may be one", found);
-        Put(sheet, 22, 1, whole);
-        found = Boxes(Png(sheet));
-        Assert.Equal("sprite1 8,1,4,8\nsprite2 15,1,4,4\nsprite3 15,6,4,3\nsprite4 22,1,4,8\nnote: sprite2 and sprite3 may be one sprite, which would be as high as others beside it. --gap 1 joins them", found);
-        Assert.Equal("sprite1 8,1,4,8\nsprite2 15,1,4,8\nsprite3 22,1,4,8", Boxes(Png(sheet), "--gap", "1"));
-    }
-
-    [Fact]
-    public void ManySinglePixelsAreMentionedOnce() => Assert.EndsWith("note: 5 sprites are a single pixel. If they are parts of bigger drawings, such as sparks, a --grid with the cells of those keeps them together", Boxes(Png("r.r.r.r.r")));
 
     // Names
 
@@ -399,24 +238,14 @@ public class SheetLayoutTests
         var sheet = Png("r.r...b", "......." , "k......");
         var old = WriteText("left 0,0,1,1\nright 2,0,1,1\nfoot 0,2,1,1\ngone 4,1,1,1\n");
         Assert.Equal("left 0,0,1,1\nright 2,0,1,1\nsprite1 6,0,1,1\nfoot 0,2,1,1\nnote: without an old name: sprite1\nnote: old names that found no box: gone 4,1,1,1", Boxes(sheet, "--names", old));
-        Assert.Equal("left 0,0,3,3\nsprite1 6,0,1,1\nnote: left now has in it: right, foot, gone".Replace(", gone", ""), Boxes(sheet, "--names", old, "--gap", "1").Split("\nnote: without")[0]);
+        Assert.Equal("sprite1 0,0,3,3\nsprite2 6,0,1,1\nnote: sprite1 has several old names in it: left, right, foot", Boxes(sheet, "--names", old, "--gap", "1").Split("\nnote: without")[0]);
     }
 
     [Fact]
     public void ANewNumberIsNeverAnOldName() => Assert.StartsWith("sprite2 0,0,1,1\nsprite1 2,0,1,1\n", Boxes(Png("r.r"), "--names", WriteText("sprite1 2,0,1,1")));
 
     [Fact]
-    public void SomethingLeftOutKeepsTheNameItWasGiven()
-    {
-        var sheet = ThreeCells();
-        Put(sheet, 2, 14, [.. Enumerable.Repeat("wwwkkkrrrbbb", 3)]);
-        var found = Boxes(Png(sheet), "--names", WriteText("bar 2,14,12,3"));
-        Assert.Contains("\nbar 2,14,12,3", found);
-        Assert.DoesNotContain("note: palette", found);
-    }
-
-    [Fact]
-    public void AListWithoutNamesIsRefused() => Refusal.Contains("write the new list to another file", "boxes", Png("r"), "--names", WriteText(""));
+    public void AListWithoutNamesIsRefused() => Refusal.Contains("write the new list to another file", "boxes", Png("r."), "--names", WriteText(""));
 
     // Proof
 
@@ -426,7 +255,7 @@ public class SheetLayoutTests
         var drawn = ThreeCells();
         for (var i = 0; i < 6; i++) Put(drawn, 2 + 4 * i, 14, "www", "gwg", "gwg", "gwg", "www");
         var (sheet, all, again) = (Png(drawn), Path.Combine(NewPath(""), "not", "there", "all.sheet"), NewPath());
-        var list = WriteText(Boxes(sheet));
+        var list = WriteText(ListWithLabel);
         Cli.Run("cut", sheet, list, all);
         Cli.Run("draw", all, again);
         Assert.Equal("{\"different\":0,\"bounds\":null,\"ignored\":54}", Cli.Run("diff", sheet, again, "--ignore", list));

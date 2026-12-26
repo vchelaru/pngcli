@@ -10,7 +10,7 @@ static class PixelsCommand
         if (args.Get("at") != null) throw new CliError("--at is only for --over");
         if (Animation.FileEnd(target) < 0 && args.Has("in-game")) throw InGameNeedsAnimation(target);
         var picture = Picture.Read(target, box, all: true);
-        // A frame is counted from its own corner, as every x,y of "follow" is.
+        // A frame is counted from its own corner, as every x,y of a .frames file is.
         if (Animation.FileEnd(target) >= 0)
         {
             var frame = Frame.Find(target, new())[0];
@@ -49,7 +49,7 @@ static class PixelsCommand
         var animated = Animation.FileEnd(frameText) >= 0 ? Frame.Find(frameText, new()) : [];
         if (isInGame && animated.Length == 0) throw InGameNeedsAnimation(frameText);
         var frame = isInGame && animated is [var turned] ? turned.AsShown : Picture.Read(frameText);
-        // As in "follow", --at is where the sprite's corner goes in the frame.
+        // As in a .frames file, --at is where the sprite's corner goes in the frame.
         var (x, y) = at != null ? Box.ParsePoint(at) : (frame.Box.Width, frame.Box.Height) == (sprite.Width, sprite.Height) ? (0, 0)
             : throw new CliError($"give --at x,y, where the top-left corner of the {sprite.Width}x{sprite.Height} sprite goes in the {frame.Box.Width}x{frame.Box.Height} frame");
         var under = new Image(image.Width, image.Height);

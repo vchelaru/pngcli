@@ -35,9 +35,6 @@ partial class Sprite
     /// <summary>Writes an edited sprite over its file, unless a mistake in it would keep it from being read again.</summary>
     public static Sprite Replace(string path, string text) => Replace([(path, text)])[0];
 
-    /// <param name="file">Its name in messages.</param>
-    public static Sprite Parse(string text, string file) => new(text, file);
-
     /// <summary>The sprite after a change, not written yet.</summary>
     public Sprite With(string text, string file) => new(text, file) { IsChanged = IsChanged || text != this.text };
 

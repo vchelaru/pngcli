@@ -45,8 +45,7 @@ public class VariantTests
         var (file, output) = (In(folder, "a" + type), In(folder, "b.png"));
         var (animation, sheet) = (File.ReadAllText(file), File.ReadAllBytes(In(folder, "art.png")));
         // Two colors are swapped, in a box that two frames share.
-        Assert.Equal($"{output}: 2 box(es) of 3 frame(s) recolored\n{In(folder, "b" + type)}: these frames show it, and the rest is as in {file}\nNOT GIVEN, so these still have the old colors: Stand (1)\n"
-            + "LIGHT TO DARK ORDER CHANGED in --map 1: with their brightness, FF0000 (30) became 800000 (15), 800000 (15) became FF0000 (30)",
+        Assert.Equal($"{output}: 2 box(es) of 3 frame(s) recolored\n{In(folder, "b" + type)}: these frames show it, and the rest is as in {file}\nNOT GIVEN, so these still have the old colors: Stand (1)",
             Cli.Run("recolor", file + "#Walk", file + "#T*", file + "#Walk/0", "--map", "FF0000=800000,800000=FF0000", "--out", output));
         Assert.Equal([
             Dark, Red, Dark, Dark, Red, Dark, Red, Red,
@@ -66,7 +65,7 @@ public class VariantTests
         var folder = Folder();
         Directory.CreateDirectory(In(folder, "new"));
         var made = In(folder, "new/b" + type);
-        Assert.Contains("light to dark order kept", Cli.Run("recolor", In(folder, $"a{type}#Walk"), "--map", "FF0000=00FF00", "--out", In(folder, "new/b.png")));
+        Cli.Run("recolor", In(folder, $"a{type}#Walk"), "--map", "FF0000=00FF00", "--out", In(folder, "new/b.png"));
         Assert.Equal(Same, Cli.Run("diff", In(folder, $"a{type}#Stand/0"), made + "#Stand/0"));
         Assert.Contains("\"different\":2,", Cli.Run("diff", In(folder, $"a{type}#Walk/1"), made + "#Walk/1"));
     }
@@ -153,33 +152,15 @@ public class VariantTests
         Assert.Equal(made, File.ReadAllText(In(folder, "b.achj")));
     }
 
-    // The light to dark warning
-
     [Fact]
-    public void ShadesAreComparedWithinAMap()
+    public void ASpriteTakesSeveralMaps()
     {
-        // FF0000 and 800000 are one part, 0000FF and 000080 another. All four keep their order within their part, and not across.
-        var path = WriteText("size 4,1\ncolors:\nA FF0000\nB 800000\nC 0000FF\nD 000080\n\nlayer a at 0,0\nABCD\n", ".sprite");
-        var text = File.ReadAllText(path);
-        const string first = "FF0000=404040,800000=202020", second = "0000FF=F0F0F0,000080=C0C0C0";
-        Assert.EndsWith("\nlight to dark order kept", Cli.Run("recolor", path, "--map", first, "--map", second));
-        File.WriteAllText(path, text);
-        Assert.Contains("ORDER CHANGED", Cli.Run("recolor", path, "--map", first + "," + second));
-        // A mistake in one part is found, and only its colors are named.
-        File.WriteAllText(path, text);
-        var printed = Cli.Run("recolor", path, "--map", first, "--map", "0000FF=C0C0C0,000080=F0F0F0");
-        Assert.Contains($"ORDER CHANGED in {path}#a: with their brightness, 0000FF", printed);
-        Assert.DoesNotContain("404040", printed.Split('\n')[^1]);
-    }
-
-    [Fact]
-    public void ShadesAreComparedWithinALayer()
-    {
-        // The two colors are never together, so their order means nothing.
-        var apart = WriteText("size 2,1\ncolors:\nA FF0000\nB 800000\n\nlayer a at 0,0\nA\n\nlayer b at 1,0\nB\n", ".sprite");
-        Assert.EndsWith("\nlight to dark order kept", Cli.Run("recolor", apart, "--map", "FF0000=202020,800000=F0F0F0"));
-        var together = WriteText("size 2,1\ncolors:\nA FF0000\nB 800000\n\nlayer a at 0,0\nA\n\nlayer b at 0,0\nAB\n\nlayer c at 0,0\nBA\n", ".sprite");
-        Assert.Contains($"ORDER CHANGED in {together}#b and 1 more: ", Cli.Run("recolor", together, "--map", "FF0000=202020,800000=F0F0F0"));
+        var path = WriteText("size 2,1\ncolors:\nA FF0000\nB 0000FF\n\nlayer a at 0,0\nAB\n", ".sprite");
+        Assert.Equal($"{path}: 2 color(s) changed", Cli.Run("recolor", path, "--map", "FF0000=404040", "--map", "0000FF=F0F0F0"));
+        var output = NewPath();
+        Cli.Run("draw", path, output);
+        Assert.Equal([0x404040FFu, 0xF0F0F0FFu], PixelsOf(output));
+        Refusal.Contains("--map has 404040 twice", "recolor", path, "--map", "404040=FF0000", "--map", "404040=0000FF");
     }
 
     // Frames as the game shows them

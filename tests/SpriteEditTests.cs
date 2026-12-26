@@ -40,9 +40,9 @@ public class ShapeTests
     [Fact]
     public void SymmetricalAddsWhatOnlyOneSideHas()
     {
-        // The axis is where the most pixels already match, so a tuft on one side doesn't move it.
+        // The axis is the middle of what is visible.
         const string tuft = "KK.......\n.KKKKK...\nKKKKKKK..\nKKKKKKK..\nKKKKKKKKK";
-        Assert.Equal("layer ring at 2,4\n..KK...KK..\n...KKKKK...\n..KKKKKKK..\n..KKKKKKK..\nKKKKKKKKKKK", Around(tuft, "--symmetrical", "left-right"));
+        Assert.Equal("layer ring at 4,4\nKK.....KK\n.KKKKKKK.\nKKKKKKKKK\nKKKKKKKKK\nKKKKKKKKK", Around(tuft, "--symmetrical", "left-right"));
         Assert.Equal("layer ring at 4,4\nKKK\nK..\nKKK", Around("KKK\nK..\nKK.", "--symmetrical", "top-bottom"));
         // An even width has its axis between two pixels.
         Assert.Equal("layer ring at 4,4\nK..K\nKKKK", Around("K...\nKKKK", "--symmetrical", "left-right"));

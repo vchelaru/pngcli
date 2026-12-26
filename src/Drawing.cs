@@ -2,7 +2,7 @@ namespace PngCli;
 
 /// <summary>Something drawn once to put on frames, in front of their art, behind it, or partly both.</summary>
 /// <param name="File">The image as it was given, or the name of a point.</param>
-/// <param name="Options">What "follow" was given to say what is behind and which way round it is, with a space in front, or nothing.</param>
+/// <param name="Options">What is behind and which way round it is, with a space in front, or nothing.</param>
 /// <param name="Picture">All of it.</param>
 /// <param name="Back">What goes behind the art, as big as the picture's image.</param>
 record Drawing(string File, string Options, Picture Picture, Image? Back, Image? Front)
@@ -21,9 +21,6 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
     /// <summary>How a .frames file writes it, such as "pack.sprite around base".</summary>
     public string Text => File + Options.Replace(" --", " ");
 
-    public static string OptionsOf(bool isBehind, string? around, bool isInGame) => (!isBehind ? around == null ? "" : Around + around
-        : around == null ? Behind : throw new CliError("give --behind when all of the drawing goes behind the art, or --around <layer> when some layers do, not both")) + (isInGame ? InGame : "");
-
     /// <param name="text">What Text returns.</param>
     /// <param name="folder">What its path is relative to.</param>
     public static Drawing Parse(string text, string folder, ReadFiles files)
@@ -36,7 +33,7 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
     /// <summary>A point, from the text after its header.</summary>
     public static Drawing ParsePoint(string text) => Ending(text, "in-game") is { } name ? Point(name, isInGame: true) : Point(text, isInGame: false);
 
-    public static Drawing Point(string name, bool isInGame)
+    static Drawing Point(string name, bool isInGame)
     {
         if (!char.IsAsciiLetter(name.FirstOrDefault()) || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))) throw new CliError($"the name of a point is one word of letters, digits, - and _ that starts with a letter, such as \"hand\": \"{name}\"");
         // Only seen in a preview of the points.
@@ -59,7 +56,7 @@ record Drawing(string File, string Options, Picture Picture, Image? Back, Image?
         Image? Turned(Image? part) => part == null ? null : frame.Turn.ToSheet(part.Part(box));
     }
 
-    public static Drawing Read(string file, string options, string folder, ReadFiles files)
+    static Drawing Read(string file, string options, string folder, ReadFiles files)
     {
         var path = Path.Combine(folder, file);
         var side = options.EndsWith(InGame, StringComparison.Ordinal) ? options[..^InGame.Length] : options;
