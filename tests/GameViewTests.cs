@@ -6,7 +6,6 @@ namespace PngCli.Tests;
 /// <summary>Working on a frame the way the game shows it, and points that drawings go to.</summary>
 public class GameViewTests
 {
-    const string Same = "{\"different\":0,\"bounds\":null}";
     const uint A = 0xFF0000FF, B = 0x00FF00FF, C = 0x0000FFFF, D = 0xFFFF00FF, Clear = 0;
 
     static string In(string folder, string name) => $"{folder}/{name}";
