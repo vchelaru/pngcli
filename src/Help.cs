@@ -401,6 +401,8 @@ static class Help
               no-outline            How much of the outer edge has no outline: the drawing itself ends there. An edge color is an outline
                                     when for half of it or more the next color inward is brighter, after about the same number of
                                     pixels, up to a quarter of the sprite. A half-transparent fringe counts as what is behind it.
+                                    No outline color can be thicker than the most common one. A dark body with a big bright
+                                    middle can count as an outline too, so look at the picture.
               dark-inside           Dark pixels that are not on the edge or part of the outline: inner lines, eyes, dark areas.
               straight-left, ...    The longest straight run of the shape as seen from that side.
               single                Pixels that touch no other pixel of their own color.

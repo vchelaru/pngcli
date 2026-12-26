@@ -154,6 +154,19 @@ public class MeasureTests
     }
 
     [Fact]
+    public void ABigPictureWithABackgroundIsMeasuredSoon()
+    {
+        // A second or so. Work that grows with the thickness of an outline too takes more than a minute.
+        var pixels = new uint[1024 * 1024];
+        Array.Fill(pixels, 0x008000FFu);
+        pixels[512 * 1024 + 512] = 0xC02020FF;
+        var path = WritePng(1024, pixels);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.EndsWith("add --empty 008000", Cli.Run("measure", path));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), $"took {watch.Elapsed}");
+    }
+
+    [Fact]
     public void TakesBoxesOfASheetWithABackgroundAndFolders()
     {
         const uint red = 0xC02020FF, green = 0x008000FF;
@@ -243,7 +256,8 @@ public class LineupTests
         Assert.NotEqual(at(0, 0), at(16, 16));
         Assert.Equal(Gray, at(16, 16));
         Assert.DoesNotContain("note:", printed);
-        Assert.EndsWith("\nnote: 1 pixels have the color of the background, so they can't be seen; use another --background", Show(gray, "--background", "A0A0A0").Printed);
+        Assert.EndsWith("\nnote: 1 pixel has the color of the background, so it can't be seen; use another --background", Show(gray, "--background", "A0A0A0").Printed);
+        Assert.Contains("\nnote: 2 pixels have the color of the background, so they can't be seen;", Show(WritePng(1, Gray, Gray), "--background", "A0A0A0").Printed);
     }
 
     [Fact]

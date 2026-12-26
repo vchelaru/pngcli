@@ -54,8 +54,8 @@ class Style
         var edge = visiblePixels.Where(p => !fringe.Contains(p) && Beside(p).Any(beyond.Contains)).ToHashSet();
         edgePixels = edge.Count;
         // Further in than any outline.
-        var deep = visiblePixels.Where(p => !beyond.Contains(p)).ToHashSet();
-        for (var layer = 1; layer <= thickest; layer++) deep = [.. deep.Where(p => Around(p).All(deep.Contains))];
+        var distances = Distances(beyond);
+        var deep = visiblePixels.Where(p => distances[p.Y * image.Width + p.X] > thickest).ToHashSet();
         var lines = new Dictionary<uint, int>();
         var colors = edge.GroupBy(p => At(p.X, p.Y)).Select(c => (c.Key, Pixels: c.ToArray(), Ways: c.SelectMany(p => Inward(p, beyond, deep, thickest)).ToArray())).OrderByDescending(c => c.Pixels.Length).ToArray();
         // An outline has one thickness. A second color that would need a thicker one is a body with a highlight in it.
@@ -77,7 +77,7 @@ class Style
         var near = beyond;
         for (var distance = 1; distance <= Math.Max(1, lines.Values.DefaultIfEmpty().Max()); distance++)
         {
-            near = visiblePixels.Where(p => !beyond.Contains(p) && !rim.Contains(p) && (distance == 1 || lines.GetValueOrDefault(At(p.X, p.Y)) >= distance) && Around(p).Any(near.Contains)).ToHashSet();
+            near = near.SelectMany(Around).Where(p => image.Whole.Holds(p.X, p.Y) && !beyond.Contains(p) && !rim.Contains(p) && (distance == 1 || lines.GetValueOrDefault(At(p.X, p.Y)) >= distance)).ToHashSet();
             rim.UnionWith(near);
         }
         rim.UnionWith(fringe);
@@ -99,6 +99,23 @@ class Style
     /// <summary>The pixels up to this brightness that are not on the edge or part of the outline.</summary>
     public int DarkInside(int brightness) => (from y in Enumerable.Range(1, Box.Height) from x in Enumerable.Range(1, Box.Width) select (x, y))
         .Count(p => IsVisible(p.x, p.y) && Grid.Brightness(At(p.x, p.y)) <= brightness && !rim.Contains(p));
+
+    /// <summary>How many pixels each one is away from the nearest of these, corners counted like sides.</summary>
+    int[] Distances(HashSet<(int X, int Y)> from)
+    {
+        var distances = new int[image.Width * image.Height];
+        Array.Fill(distances, -1);
+        var next = new Queue<(int X, int Y)>(from);
+        foreach (var (x, y) in from) distances[y * image.Width + x] = 0;
+        while (next.TryDequeue(out var p))
+            foreach (var (x, y) in Around(p))
+                if (image.Whole.Holds(x, y) && distances[y * image.Width + x] < 0)
+                {
+                    distances[y * image.Width + x] = distances[p.Y * image.Width + p.X] + 1;
+                    next.Enqueue((x, y));
+                }
+        return distances;
+    }
 
     /// <summary>The half-transparent pixels around an opaque drawing. A drawing that is half-transparent itself, such as a ghost, has none.</summary>
     HashSet<(int X, int Y)> Fringe(int thickest)

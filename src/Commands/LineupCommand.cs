@@ -59,7 +59,7 @@ static class LineupCommand
         }
         sheet.Image.Write(output);
         return $$"""{"width":{{width}},"height":{{height}},"zoom":"{{string.Join(',', zooms)}}"}""" + (isNumbered ? string.Concat(names.Select((n, i) => $"\n{i + 1} {n}")) : "")
-            + (hidden > 0 ? $"\nnote: {hidden} pixels have the color of the background, so they can't be seen; use another --background" : "");
+            + (hidden > 0 ? $"\nnote: {(hidden == 1 ? "1 pixel has" : $"{hidden} pixels have")} the color of the background, so {(hidden == 1 ? "it" : "they")} can't be seen; use another --background" : "");
 
         static int TitleWidth(string line) => PixelFont.Width(line) * PreviewCommand.TextScale;
         long CellWidth(int i, int zoom) => Math.Max((long)sprites[i].Width * zoom, titles[i].Max(TitleWidth));
